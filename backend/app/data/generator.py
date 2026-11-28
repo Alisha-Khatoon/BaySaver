@@ -53,6 +53,10 @@ class RepairOrder:
         return JOBS[self.job]["parts"]
 
     @property
+    def revenue(self) -> int:
+        return JOBS[self.job]["revenue"]
+
+    @property
     def safety(self) -> bool:
         return JOBS[self.job]["safety"]
 
