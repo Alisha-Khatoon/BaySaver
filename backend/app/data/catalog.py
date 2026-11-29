@@ -103,7 +103,7 @@ SYMPTOMS = {
 HIGH_MILEAGE_SHIFT = {"CAT": 1.6, "O2": 1.3, "BRAKE_PR": 1.5, "AC_COMP": 1.4, "ALTERNATOR": 1.3}
 
 # --- People and places -----------------------------------------------------
-# Technicians work 8.5-hour shifts (incl. lunch), staggered to cover 7 AM-6 PM.
+# Technicians work 8.5-hour shifts (incl. a 30-min lunch), staggered to cover 7 AM-6 PM.
 SHIFTS = {"EARLY": (0, 510), "MID": (60, 570), "LATE": (150, 660)}   # minutes after 7:00 AM
 TECHS = [
     {"id": "T1",  "name": "Maria",  "skills": ["brakes", "maintenance"], "shift": SHIFTS["EARLY"]},
@@ -119,6 +119,14 @@ TECHS = [
     {"id": "T11", "name": "Ravi",   "skills": ["electrical", "ac"], "shift": SHIFTS["LATE"]},
     {"id": "T12", "name": "Grace",  "skills": ["maintenance", "brakes"], "shift": SHIFTS["LATE"]},
 ]
+# Lunch: 30 min each, staggered in pairs so every skill stays covered all day.
+LUNCH_MINUTES = 30
+_LUNCH_START = {"T1": 270, "T3": 270, "T2": 300, "T4": 300,      # 11:30 / 12:00
+                "T5": 330, "T7": 330, "T6": 360, "T8": 360,      # 12:30 / 1:00
+                "T9": 390, "T11": 390, "T10": 420, "T12": 420}   # 1:30 / 2:00
+for _t in TECHS:
+    _t["lunch"] = (_LUNCH_START[_t["id"]], _LUNCH_START[_t["id"]] + LUNCH_MINUTES)
+
 BAYS = [{"id": f"B{i}", "type": "lift"} for i in range(1, 9)] + \
        [{"id": f"B{i}", "type": "express"} for i in (9, 10)]
 

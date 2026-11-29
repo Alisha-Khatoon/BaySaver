@@ -37,7 +37,15 @@ EXPRESS_MAX_MINUTES = 45           # express-lane bays only take short maintenan
 OEM_ONLY_FOR = ("warranty", "safety_critical")
 
 # --- Decision engine --------------------------------------------------------
-SOLVER_TIME_LIMIT_S = 2.0          # CP-SAT time box per plan
+SOLVER_TIME_LIMIT_S = 2.0          # CP-SAT time box per plan (computer thinking time)
+# How the scheduler trades promises against extra revenue. Dealer-configurable.
+#   "promise_first": first minimise lateness; only then fill spare capacity (our default,
+#                    matches the deck: "keep the promise first, then lowest true cost")
+#   "balanced":      one weighted score; a walk-in may cost a little lateness
+SCHEDULER_POLICY = "promise_first"
+# 3-tier consent policy (who must approve a change)
+AUTO_NOTIFY_MAX_LATE_MIN = 30      # <= this late, no price/part change: do it + text new ETA
+# anything later, any price increase, any part substitution, or next-day -> ask the customer
 ETA_QUANTILE = 0.8                 # honest ETA = 80th percentile of real delivery time
 
 # Parts-aware booking: act on predictions by confidence and part cost.
