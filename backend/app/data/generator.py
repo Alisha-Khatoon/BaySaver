@@ -145,8 +145,9 @@ def build_demo_day(seed: int = 42) -> Dealership:
         inventory["STORE_B"][p] = 3
         inventory["STORE_C"][p] = 2
     gaps = {
-        # Scenario 1: front pads out of stock here (Sarah's and Ella's jobs both need them)
-        "BP-220": {"MAIN": 0, "STORE_B": 2, "STORE_C": 1}, "BP-220S": {"MAIN": 0, "STORE_B": 0, "STORE_C": 1},
+        # Scenario 1: only 2 front-pad sets on the shelf, already reserved for Daniel
+        # (7:00 AM) and Ella (11:30 AM). Sarah's diagnosis at 9:05 finds none free.
+        "BP-220": {"MAIN": 2, "STORE_B": 2, "STORE_C": 1}, "BP-220S": {"MAIN": 0, "STORE_B": 0, "STORE_C": 1},
         # Scenario 2: O2 sensor delivered this morning was the wrong part number
         "OS-710": {"MAIN": 0, "STORE_B": 0, "STORE_C": 1}, "OS-710B": {"MAIN": 0, "STORE_B": 1, "STORE_C": 0},
         # Scenario 3: thermostat never ordered, none on the shelf

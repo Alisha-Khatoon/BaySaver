@@ -5,21 +5,20 @@ Run from the backend folder:  python -m tests.try_scheduler
 from app.config import clock
 from app.data.catalog import BAYS, TECHS
 from app.data.generator import build_demo_day
-from app.engine.scheduler import Job, solve
+from app.engine.jobs import jobs_from_day
+from app.engine.scheduler import solve
+from app.engine.validator import validate
 
 day = build_demo_day()
-# Parts already on a truck can't be fitted before they arrive.
-in_transit = {po["ro"]: po["eta"] for po in day.open_orders if po["status"] == "in_transit"}
-
-jobs = []
-for ro in day.ros.values():
-    if ro.walk_in:                      # walk-ins haven't arrived when the day is planned
-        continue
-    release = max(ro.arrival, in_transit.get(ro.id, 0))
-    jobs.append(Job(ro.id, ro.minutes, ro.skill, release, ro.promised, True, ro.revenue,
-                    fixed=day.pinned.get(ro.id)))
+# Only cars whose parts exist go on the board; the rest are held with a reason.
+jobs, held = jobs_from_day(day)
+for h in held:
+    print(f"held back: {h['ro']}: {'; '.join(h['reasons'])}")
 
 plan = solve(jobs, BAYS, TECHS, now=0, time_limit=1.0)
+report = validate(plan, jobs, BAYS, TECHS, now=0, ros={j.id: day.ros[j.id] for j in jobs},
+                  stock=day.inventory["MAIN"], open_orders=day.open_orders)
+print(f"validator: ok={report['ok']} errors={len(report['errors'])} warnings={len(report['warnings'])}")
 print(f"status={plan['status']}  solved in {plan['ms']} ms  unscheduled={plan['unscheduled']}\n")
 
 names = {t["id"]: t["name"] for t in TECHS}

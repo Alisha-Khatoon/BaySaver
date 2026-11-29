@@ -4,12 +4,11 @@ Run:  python -m tests.check_rules
 """
 from app.data.catalog import BAYS, TECHS
 from app.data.generator import build_demo_day
-from app.engine.scheduler import Job, solve
+from app.engine.jobs import jobs_from_day
+from app.engine.scheduler import solve
 
 day = build_demo_day()
-in_transit = {po["ro"]: po["eta"] for po in day.open_orders if po["status"] == "in_transit"}
-jobs = [Job(r.id, r.minutes, r.skill, max(r.arrival, in_transit.get(r.id, 0)), r.promised, True, r.revenue,
-            fixed=day.pinned.get(r.id)) for r in day.ros.values() if not r.walk_in]
+jobs, _ = jobs_from_day(day)
 plan = solve(jobs, BAYS, TECHS, now=0)
 A, tech = plan["assignments"], {t["id"]: t for t in TECHS}
 problems = []

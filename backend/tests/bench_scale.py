@@ -6,11 +6,11 @@ Run from the backend folder:  python -m tests.bench_scale
 """
 from app.data.catalog import BAYS, TECHS
 from app.data.generator import build_demo_day
+from app.engine.jobs import jobs_from_day
 from app.engine.scheduler import Job, solve
 
 day = build_demo_day()
-in_transit = {po["ro"]: po["eta"] for po in day.open_orders if po["status"] == "in_transit"}
-base = [ro for ro in day.ros.values() if not ro.walk_in]
+base, _ = jobs_from_day(day)
 
 
 def build(k):
@@ -18,12 +18,10 @@ def build(k):
     techs = [dict(t, id=f"{t['id']}_{c}") for c in range(k) for t in TECHS]
     jobs = []
     for c in range(k):
-        for ro in base:
-            fixed = day.pinned.get(ro.id)
-            if fixed:
-                fixed = dict(fixed, bay=f"{fixed['bay']}_{c}", tech=f"{fixed['tech']}_{c}")
-            jobs.append(Job(f"{ro.id}_{c}", ro.minutes, ro.skill, max(ro.arrival, in_transit.get(ro.id, 0)),
-                            ro.promised, True, ro.revenue, fixed=fixed))
+        for b in base:
+            fixed = dict(b.fixed, bay=f"{b.fixed['bay']}_{c}", tech=f"{b.fixed['tech']}_{c}") if b.fixed else None
+            jobs.append(Job(f"{b.id}_{c}", b.duration, b.skill, b.release, b.promised, True, b.revenue,
+                            fixed=fixed))
     return bays, techs, jobs
 
 
