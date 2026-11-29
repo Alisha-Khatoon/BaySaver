@@ -12,7 +12,15 @@ from .scheduler import Job
 
 def jobs_from_day(day, now: int = 0, include_walk_ins: bool = False) -> tuple[list[Job], list[dict]]:
     """Return (jobs ready to schedule, held-back repair orders with the reason)."""
+    jobs, held, _ = allocate(day, now, include_walk_ins)
+    return jobs, held
+
+
+def allocate(day, now: int = 0, include_walk_ins: bool = False):
+    """Same as jobs_from_day, plus which shelf parts are reserved for which car:
+    {ro: [part, ...]}. Options use this to "borrow" a part reserved for a later job."""
     stock = dict(day.inventory["MAIN"])                         # copy: we reserve as we go
+    reserved: dict[str, list[str]] = {}
     pos = {(po["ro"], po["part"]): po for po in day.open_orders}
     jobs, held = [], []
     # In-progress work first (it already has its parts or is the live problem),
@@ -32,6 +40,7 @@ def jobs_from_day(day, now: int = 0, include_walk_ins: bool = False) -> tuple[li
                 release = max(release, po["eta"])               # can't start before it lands
             elif stock.get(part, 0) > 0:
                 stock[part] -= 1                                # reserve it for this car
+                reserved.setdefault(ro.id, []).append(part)
             elif po and po["status"] == "backordered":
                 reasons.append(f"{part} backordered ({po['note']})")
             elif po and po["status"] == "received_wrong":
@@ -43,4 +52,4 @@ def jobs_from_day(day, now: int = 0, include_walk_ins: bool = False) -> tuple[li
         else:
             jobs.append(Job(ro.id, ro.minutes, ro.skill, release, ro.promised, not ro.walk_in,
                             ro.revenue))
-    return jobs, held
+    return jobs, held, reserved

@@ -29,6 +29,9 @@ PROMISE_BREAK_WEIGHT = 150
 
 COURIER_RUNS = [240, 420]          # inter-store runs leave 11:00 AM and 2:00 PM
 MOVE_OUT_MINUTES = 10              # lower and park a stalled car to free the bay
+# Borrowing a part reserved for a later car is only offered if, even when the
+# replacement courier is this late, the lender's promise still holds. ASSUMPTION.
+BORROW_SAFETY_MARGIN_MIN = 90
 EXPRESS_MAX_MINUTES = 45           # express-lane bays only take short maintenance jobs
 
 # --- Part sources -----------------------------------------------------------
