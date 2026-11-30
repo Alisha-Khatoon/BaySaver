@@ -10,6 +10,7 @@ import os
 # works with integers, and it avoids any date/timezone handling.
 OPEN_HOUR = 7                      # service drive opens 7:00 AM
 DAY_MINUTES = 11 * 60              # closes 6:00 PM -> 660 minutes
+DEMO_DOW = 0                       # demo day is a Monday (0 = Mon ... 4 = Fri)
 DEMO_NOW = 125                     # demo starts 9:05 AM, right after Sarah's diagnosis
 
 # --- Shop size: a mid-size franchised dealership ---------------------------

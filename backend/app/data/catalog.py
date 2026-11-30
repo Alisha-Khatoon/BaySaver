@@ -80,6 +80,11 @@ def part_category(part_no: str) -> str:
 
 CATEGORIES = sorted(set(_CATEGORY.values()))
 
+
+def quoted_days(supplier: dict, category: str) -> int:
+    """What a supplier quotes: its usual promise, +1 day for bulky or special parts."""
+    return supplier["promise_days"] + (1 if category in ("ac", "exhaust", "safety") else 0)
+
 # --- Symptom -> likely repair ----------------------------------------------
 # Used to generate past repair history (training data for the likely-parts
 # model). Orderings follow sources; exact weights are ASSUMPTIONS:

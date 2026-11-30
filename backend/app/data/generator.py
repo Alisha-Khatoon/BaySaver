@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from .catalog import (HIGH_MILEAGE_SHIFT, JOBS, MAKES, PARTS, STORES, SUPPLIERS, SYMPTOMS,
-                      part_category)
+                      part_category, quoted_days)
 
 
 @dataclass
@@ -247,7 +247,7 @@ def supplier_history(n: int = 3000, seed: int = 7) -> pd.DataFrame:
         if s["kind"] == "AFTERMARKET" and cat == "safety":
             continue                                    # no aftermarket airbags
         dow, qty = int(rng.integers(0, 5)), int(rng.integers(1, 5))
-        promised = s["promise_days"] + (1 if cat in ("ac", "exhaust", "safety") else 0)
+        promised = quoted_days(s, cat)
         slip = s["true_ratio"] * (1 + 0.12 * (dow == 4) + 0.03 * (qty - 1))   # Fridays + big orders slip
         actual = max(0.5, rng.normal(promised * slip, s["noise"] * promised))
         backordered = rng.random() < s["backorder_rate"] * (3 if cat == "safety" else 1)

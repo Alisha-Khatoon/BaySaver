@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 from ..config import (BORROW_SAFETY_MARGIN_MIN, COURIER_BASE, COURIER_PER_KM, COURIER_RUNS, DAY_MINUTES, LABOR_RATE_PER_HOUR,
                       LOANER_PER_DAY, MOVE_OUT_MINUTES, PROMISE_BREAK_WEIGHT, RUSH_FEE, clock)
-from ..data.catalog import BAYS, PARTS, STORES, SUPPLIERS, TECHS
+from ..data.catalog import BAYS, PARTS, STORES, SUPPLIERS, TECHS, part_category, quoted_days
 from .consent import consent_tier, Change
 from .scheduler import Block, Job, solve
 from .validator import validate
@@ -126,8 +126,8 @@ def generate_options(ro, part: str, day, now: int, reserved: dict, live: list,
                 continue                                          # warranty / safety: OEM only
             days = eta_days(sup, part)
             delta = (PARTS[part]["aftermarket"] - PARTS[part]["price"]) if aftermarket else 0
-            opts.append(Option("ORDER", f"Order from {sup['name']} (quoted {sup['promise_days']}d, "
-                               f"honest ~{days:.1f}d)", part, part, "aftermarket" if aftermarket else "oem",
+            quoted = quoted_days(sup, part_category(part))
+            opts.append(Option("ORDER", f"Order from {sup['name']} (quoted {quoted}d, honest {days:.1f}d)", part, part, "aftermarket" if aftermarket else "oem",
                                delivery_minute(days), 0, customer_delta=delta))
         opts.append(Option("RUSH", "Rush OEM order, next morning", part, part, "oem",
                            DAY + DELIVERY_AT, RUSH_FEE))

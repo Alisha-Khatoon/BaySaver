@@ -4,12 +4,14 @@ Run from the backend folder:  python -m tests.try_options
 """
 import time
 
-from app.config import DEMO_NOW, clock
+from app.config import DEMO_DOW, DEMO_NOW, clock
 from app.data.generator import build_demo_day
 from app.engine.live import live_jobs, morning_plan
 from app.engine.options import recover
+from app.ml import eta_fn, get_models
 
 day = build_demo_day()
+eta, _ = get_models()                                   # honest P80 delivery times (Step 5)
 jobs, held, reserved, morning = morning_plan(day)
 live = live_jobs(jobs, morning, DEMO_NOW)
 stuck = [("RO-1043", "BP-220")] + [(h["ro"], day.ros[h["ro"]].parts[0]) for h in held]
@@ -17,7 +19,7 @@ stuck = [("RO-1043", "BP-220")] + [(h["ro"], day.ros[h["ro"]].parts[0]) for h in
 for rid, part in stuck:
     ro = day.ros[rid]
     t = time.perf_counter()
-    r = recover(ro, part, day, DEMO_NOW, reserved, live)
+    r = recover(ro, part, day, DEMO_NOW, reserved, live, eta_days=eta_fn(eta, DEMO_DOW))
     print(f"\n=== {rid} {ro.customer} {ro.vehicle}: needs {part}, promised {clock(ro.promised)} "
           f"({r['generated']} options found, {r['evaluated']} re-planned, {time.perf_counter() - t:.1f}s)")
     for o in r["options"]:
