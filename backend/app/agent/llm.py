@@ -13,6 +13,7 @@ import urllib.request
 from ..config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_TIMEOUT_S
 
 _override = None          # tests plug a fake model in here
+last_error = ""           # why the last call failed (shown in the agent's result)
 
 
 def available() -> bool:
@@ -21,9 +22,11 @@ def available() -> bool:
 
 def chat(messages: list[dict], tools: list[dict] | None = None) -> dict | None:
     """One chat turn. Returns the assistant message dict, or None on any failure."""
+    global last_error
     if _override is not None:
         return _override(messages, tools)
     if not LLM_API_KEY:
+        last_error = "no API key found (set GROQ_API_KEY in backend/.env)"
         return None
     body = {"model": LLM_MODEL, "messages": messages, "temperature": 0}
     if tools:
@@ -31,12 +34,23 @@ def chat(messages: list[dict], tools: list[dict] | None = None) -> dict | None:
         body["tool_choice"] = "auto"
     req = urllib.request.Request(f"{LLM_BASE_URL}/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {LLM_API_KEY}",
-                                          "Content-Type": "application/json"})
+                                          "Content-Type": "application/json",
+                                          "Accept": "application/json",
+                                          # Groq sits behind Cloudflare, which blocks Python's default
+                                          # "Python-urllib" user agent (error 1010). Name ourselves.
+                                          "User-Agent": "BaySaver/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_S) as resp:
+            last_error = ""
             return json.loads(resp.read())["choices"][0]["message"]
-    except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError):
-        return None
+    except urllib.error.HTTPError as e:                   # the API answered with an error
+        detail = e.read().decode(errors="ignore")[:300]
+        last_error = f"HTTP {e.code} from {LLM_BASE_URL}: {detail}"
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        last_error = f"couldn't reach {LLM_BASE_URL}: {e}"
+    except (KeyError, ValueError) as e:
+        last_error = f"unexpected reply format: {e}"
+    return None
 
 
 def complete(prompt: str) -> str | None:

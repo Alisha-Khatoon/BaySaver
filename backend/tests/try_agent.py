@@ -8,7 +8,10 @@ from app.agent.state import Session
 
 s = Session.demo()
 out = run(s)
-print(f"driver: {out['driver']}   ({out['ms']} ms, {len(out['steps'])} steps)\n")
+print(f"driver: {out['driver']}   ({out['ms']} ms, {len(out['steps'])} steps)")
+if out.get("fallback_reason"):
+    print(f"why not the LLM: {out['fallback_reason']}")
+print()
 for st in out["steps"]:
     if st["kind"] == "tool":
         r = st["result"]

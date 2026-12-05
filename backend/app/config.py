@@ -9,10 +9,12 @@ from pathlib import Path
 # Load backend/.env if present (KEY=value lines), so API keys never live in code.
 _env = Path(__file__).resolve().parent.parent / ".env"
 if _env.exists():
-    for _line in _env.read_text().splitlines():
+    # utf-8-sig: Windows editors sometimes add an invisible marker at the start of the
+    # file, which would otherwise turn the first key into "\ufeffGROQ_API_KEY".
+    for _line in _env.read_text(encoding="utf-8-sig").splitlines():
         if "=" in _line and not _line.lstrip().startswith("#"):
             _k, _v = _line.split("=", 1)
-            os.environ.setdefault(_k.strip(), _v.strip())
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
 # --- Shop clock -------------------------------------------------------------
 # Time is stored as integer minutes after opening: the CP-SAT solver only

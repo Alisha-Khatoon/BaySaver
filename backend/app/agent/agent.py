@@ -118,7 +118,9 @@ def run(s: Session) -> dict:
         out = run_llm(s)
         if out is not None:
             return out
-    return run_rules(s)
+    out = run_rules(s)
+    out["fallback_reason"] = llm.last_error or "no LLM configured"
+    return out
 
 
 # --- results --------------------------------------------------------------------
