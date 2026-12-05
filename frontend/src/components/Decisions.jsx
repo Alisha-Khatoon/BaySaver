@@ -1,0 +1,68 @@
+// What the agent decided, the SMS each customer got, and the human buttons:
+// "customer replies 1/2" (simulates their text back) and advisor approve/reject.
+const STATUS = {
+  applied: ["Applied", "good"],
+  awaiting_customer: ["Waiting for customer", "warn"],
+  awaiting_advisor: ["Needs advisor approval", "warn"],
+  advisor_callback: ["Advisor to call", "warn"],
+  rejected: ["Rejected", "bad"],
+};
+const CONSENT = { auto: "no approval needed", auto_notify: "customer notified", ask: "customer must approve",
+                  customer_approved: "customer approved ✓" };
+
+export default function Decisions({ decisions, onReply, onDecide }) {
+  return (
+    <>
+      <div className="panel-title">Decisions and customer messages</div>
+      {decisions.length === 0 && (
+        <div className="empty">No decisions yet. Every option is planned by the solver, checked by the
+          validator and priced by true cost before the agent may commit it.</div>
+      )}
+      <div className="stack">
+        {decisions.map((d, i) => {
+          const [label, tone] = STATUS[d.status] || [d.status, ""];
+          const o = d.option;
+          return (
+            <div key={i} className="decision">
+              <div className="row">
+                <b>{d.ro}</b>
+                <span className={`badge ${tone}`}>{label}</span>
+              </div>
+              <div className="opt">{o.title}</div>
+              <div className="facts">
+                <span>Ready <b>{o.ready}</b></span>
+                <span>True cost <b>${o.true_cost_usd}</b></span>
+                <span>Broken promises <b>{o.broken_promises}</b></span>
+                <span className="muted">{CONSENT[d.consent] || d.consent}</span>
+              </div>
+              {d.reason && <div className="muted small">Why: {d.reason}</div>}
+              {d.message && (
+                <div className="sms">
+                  <div className="sms-head">
+                    SMS to customer
+                    <span className={`tag ${d.message.by === "llm" ? "ai" : ""}`}>
+                      {d.message.by === "llm" ? "written by AI · fact-checked" : "template"}
+                    </span>
+                  </div>
+                  {d.message.text}
+                </div>
+              )}
+              {d.status === "awaiting_customer" && (
+                <div className="btns">
+                  <button className="primary small" onClick={() => onReply(d.ro, 1)}>Customer replies “1”</button>
+                  <button className="small" onClick={() => onReply(d.ro, 2)}>Customer replies “2”</button>
+                </div>
+              )}
+              {d.status === "awaiting_advisor" && (
+                <div className="btns">
+                  <button className="primary small" onClick={() => onDecide(d.ro, true)}>Approve</button>
+                  <button className="small" onClick={() => onDecide(d.ro, false)}>Reject</button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
