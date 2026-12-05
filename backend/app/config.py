@@ -4,10 +4,20 @@ Values come from industry sources, or are marked ASSUMPTION so they can be
 explained and tuned in one place.
 """
 import os
+from pathlib import Path
+
+# Load backend/.env if present (KEY=value lines), so API keys never live in code.
+_env = Path(__file__).resolve().parent.parent / ".env"
+if _env.exists():
+    for _line in _env.read_text().splitlines():
+        if "=" in _line and not _line.lstrip().startswith("#"):
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip())
 
 # --- Shop clock -------------------------------------------------------------
 # Time is stored as integer minutes after opening: the CP-SAT solver only
 # works with integers, and it avoids any date/timezone handling.
+DEALER_NAME = "Riverside Auto Service"   # fictional multi-brand service centre (demo)
 OPEN_HOUR = 7                      # service drive opens 7:00 AM
 DAY_MINUTES = 11 * 60              # closes 6:00 PM -> 660 minutes
 DEMO_DOW = 0                       # demo day is a Monday (0 = Mon ... 4 = Fri)
@@ -61,8 +71,11 @@ READINESS_RISK_THRESHOLD = 0.60        # known-parts booking below this is at ri
 # --- Optional integrations (from environment, never hard-coded) -----------
 LLM_API_KEY = os.getenv("GROQ_API_KEY") or os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
-LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
-LLM_TIMEOUT_S = 8
+# Groq shut down llama-3.3-70b-versatile on 16 Aug 2026; gpt-oss-120b is its recommended
+# replacement. Any OpenAI-compatible endpoint works (set LLM_BASE_URL / LLM_MODEL).
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+LLM_TIMEOUT_S = 20
+AGENT_MAX_STEPS = 16               # hard cap on tool calls per run (bounded autonomy)
 
 TWILIO_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
 TWILIO_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")

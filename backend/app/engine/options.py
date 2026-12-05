@@ -35,13 +35,24 @@ SOFT_ERRORS = {"CONSENT_REQUIRED"}   # not a broken plan: just needs the custome
 
 
 # --- When does a part really arrive? -------------------------------------------
-def courier_arrival(now: int, km: float) -> int:
-    """Next inter-store courier run (needs 15 min to pick), plus driving time."""
-    travel = 20 + round(1.2 * km)
+def courier_run(now: int) -> int:
+    """The next inter-store courier run we can still make (picking takes 15 min)."""
     for run in COURIER_RUNS:
         if run >= now + 15:
-            return run + travel
-    return DAY + COURIER_RUNS[0] + travel                       # first run tomorrow
+            return run
+    return DAY + COURIER_RUNS[0]                                # first run tomorrow
+
+
+def courier_arrival(now: int, km: float) -> int:
+    """Next courier run plus driving time."""
+    return courier_run(now) + 20 + round(1.2 * km)
+
+
+def courier_cost(store: dict, run: int, booked_runs: set | None) -> int:
+    """A run that's already going to that store carries extra parts for free."""
+    if booked_runs and (store["id"], run) in booked_runs:
+        return 0
+    return round(COURIER_BASE + COURIER_PER_KM * store["km"])
 
 
 def stand_in_eta_days(supplier: dict, part: str) -> float:
@@ -67,12 +78,14 @@ class Option:
     customer_delta: float = 0       # change to the customer's bill (- = cheaper)
     borrow_from: str | None = None  # BORROW: whose reserved part we take
     backfill_arrival: int | None = None
+    courier: tuple | None = None    # (store id, run minute) when a courier run is used
     note: str = ""
+    id: str = ""                    # short handle the agent uses to pick an option
     result: dict = field(default_factory=dict)
 
 
 def generate_options(ro, part: str, day, now: int, reserved: dict, live: list,
-                     eta_days=stand_in_eta_days) -> list[Option]:
+                     eta_days=stand_in_eta_days, booked_runs: set | None = None) -> list[Option]:
     opts: list[Option] = []
     inv = day.inventory
     candidates = [part] + PARTS[part]["alternates"]             # same part, or superseded OEM number
@@ -97,22 +110,25 @@ def generate_options(ro, part: str, day, now: int, reserved: dict, live: list,
         if other == ro.id or part not in parts or other not in not_started or not nearest:
             continue
         km, store, p = nearest[0]
-        back = courier_arrival(now, km)
+        back, run = courier_arrival(now, km), courier_run(now)
         lender = not_started[other]
         latest_safe_start = lender.promised - lender.duration          # last moment it can start
         if back + BORROW_SAFETY_MARGIN_MIN > latest_safe_start:
             continue                                                    # too risky for the lender
         opts.append(Option("BORROW", f"Borrow the {part} reserved for {other}; courier its replacement "
                            f"from {store['name']}", part, part, "oem", now + 5,
-                           round(COURIER_BASE + COURIER_PER_KM * km), borrow_from=other,
-                           backfill_arrival=back,
+                           courier_cost(store, run, booked_runs), borrow_from=other,
+                           backfill_arrival=back, courier=(store["id"], run),
                            note=f"{other} can't start before {clock(back)}; "
                                 f"{latest_safe_start - back} min of slack if the courier is late"))
 
     # c) Transfer from a sister store on the next courier run.
     for km, store, p in nearest:
-        opts.append(Option("TRANSFER", f"Transfer {p} from {store['name']} by courier", part, p, grade_of(p),
-                           courier_arrival(now, km), round(COURIER_BASE + COURIER_PER_KM * km)))
+        run = courier_run(now)
+        shared = " (joins a run already booked)" if booked_runs and (store["id"], run) in booked_runs else ""
+        opts.append(Option("TRANSFER", f"Transfer {p} from {store['name']} by courier{shared}", part, p,
+                           grade_of(p), courier_arrival(now, km), courier_cost(store, run, booked_runs),
+                           courier=(store["id"], run)))
 
     # d) Order from a supplier. A national backorder overrides any quote.
     po = next((o for o in day.open_orders if o["ro"] == ro.id and o["part"] == part), None)
@@ -131,6 +147,8 @@ def generate_options(ro, part: str, day, now: int, reserved: dict, live: list,
                                delivery_minute(days), 0, customer_delta=delta))
         opts.append(Option("RUSH", "Rush OEM order, next morning", part, part, "oem",
                            DAY + DELIVERY_AT, RUSH_FEE))
+    for i, o in enumerate(opts, 1):
+        o.id = f"{ro.id}:{i}"
     return opts
 
 
@@ -213,7 +231,7 @@ def evaluate(opt: Option, ro, live: list, now: int, baseline_late: set[str]) -> 
             "idle_minutes": idle, "idle_cost": idle_cost, "promise_cost": broken * PROMISE_BREAK_WEIGHT,
             "true_cost": round(opt.spend + loaner + idle_cost + broken * PROMISE_BREAK_WEIGHT),
             "customer_delta": opt.customer_delta, "consent": tier, "consent_reason": why,
-            "solver_ms": plan["ms"], "plan": plan, "blocks": [b.__dict__ for b in blocks]}
+            "solver_ms": plan["ms"], "plan": plan, "jobs": jobs, "blocks": [b.__dict__ for b in blocks]}
 
 
 def _next_day_finish(release: int, minutes: int) -> int:
@@ -234,12 +252,13 @@ def choose(opts: list[Option]) -> Option | None:
     return min(valid, key=lambda o: (o.result["broken_promises"], o.result["true_cost"], o.result["ready"]))
 
 
-def recover(ro, part: str, day, now: int, reserved: dict, live: list, eta_days=stand_in_eta_days) -> dict:
+def recover(ro, part: str, day, now: int, reserved: dict, live: list, eta_days=stand_in_eta_days,
+            booked_runs: set | None = None) -> dict:
     """The whole pipeline for one stuck car. Returns ranked options and the pick."""
     baseline = solve(live, BAYS, TECHS, now=now, time_limit=OPTION_TIME_LIMIT)
     baseline_late = {jid for jid, a in baseline["assignments"].items()
                      if a["end"] > next(j.promised for j in live if j.id == jid)}
-    all_opts = generate_options(ro, part, day, now, reserved, live, eta_days)
+    all_opts = generate_options(ro, part, day, now, reserved, live, eta_days, booked_runs)
     opts = prune_dominated(all_opts)
     for o in opts:
         o.result = evaluate(o, ro, live, now, baseline_late)

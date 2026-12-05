@@ -1,0 +1,97 @@
+"""The shop's live state while the agent works: one source of truth.
+
+Every decision the agent commits changes it, so the NEXT car's options are
+worked out against the world as it now is:
+  * the board (who is in which bay, when) becomes the chosen option's plan,
+  * parts taken from a sister store are gone from that store,
+  * a borrowed part moves from the lender's reservation to the borrower,
+  * a booked courier run can carry more parts for free.
+
+Without this, two cars could both "get" the last part at Store B, and every
+transfer would pay for its own courier even when they share one van.
+"""
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+
+from ..config import DEMO_DOW, DEMO_NOW, clock
+from ..data.generator import build_demo_day
+from ..engine.live import live_jobs, morning_plan
+from ..engine.options import Option
+
+
+@dataclass
+class Decision:
+    ro: str
+    option: dict                  # what was chosen (title, kind, cost, ready time ...)
+    status: str                   # applied | awaiting_customer | awaiting_advisor
+    consent: str                  # auto | auto_notify | ask
+    reason: str                   # why this one (shown to the advisor)
+    message: dict | None = None   # SMS to the customer, if any
+
+
+@dataclass
+class Session:
+    day: object
+    now: int
+    dow: int
+    jobs: list                    # the live board's jobs (started ones frozen)
+    plan: dict                    # the live board
+    held: list                    # cars not on the board yet, with why
+    reserved: dict                # shelf part -> which car it's promised to
+    booked_runs: set = field(default_factory=set)
+    decisions: list = field(default_factory=list)
+    last_options: dict = field(default_factory=dict)     # ro -> {option id: Option} from find_options
+    disruption: dict = field(default_factory=dict)       # ro -> part, for cars on the board but stuck
+    taken: list = field(default_factory=list)            # (store, part) used by decisions today
+
+    @classmethod
+    def demo(cls, now: int = DEMO_NOW) -> "Session":
+        """The demo morning: planned at 7:00, now it's 9:05 and Sarah's pads are missing."""
+        day = copy.deepcopy(build_demo_day())
+        jobs, held, reserved, morning = morning_plan(day)
+        s = cls(day, now, DEMO_DOW, live_jobs(jobs, morning, now), morning, held, reserved)
+        s.disruption["RO-1043"] = "BP-220"         # found at diagnosis: no free pads on the shelf
+        return s
+
+    # --- what's stuck -----------------------------------------------------------
+    def stuck(self) -> list[dict]:
+        out = []
+        for rid, part in self.disruption.items():
+            if not self._decided(rid):
+                ro = self.day.ros[rid]
+                out.append({"ro": rid, "customer": ro.customer, "vehicle": ro.vehicle, "part": part,
+                            "why": "part not free on our shelf", "on_lift": True, "safety": ro.safety,
+                            "promised": clock(ro.promised)})
+        for h in self.held:
+            if not self._decided(h["ro"]):
+                ro = self.day.ros[h["ro"]]
+                out.append({"ro": h["ro"], "customer": ro.customer, "vehicle": ro.vehicle,
+                            "part": ro.parts[0], "why": "; ".join(h["reasons"]), "on_lift": False,
+                            "safety": ro.safety, "promised": clock(ro.promised)})
+        return out
+
+    def _decided(self, rid: str) -> bool:
+        return any(d.ro == rid and d.status != "rejected" for d in self.decisions)
+
+    # --- commit a decision ----------------------------------------------------------
+    def apply(self, ro_id: str, opt: Option) -> None:
+        """Make the chosen option real: new board, stock moved, courier booked."""
+        r = opt.result
+        if ro_id in {h["ro"] for h in self.held}:
+            self.held = [h for h in self.held if h["ro"] != ro_id]
+        self.jobs = live_jobs(r["jobs"], r["plan"], self.now)
+        self.plan = r["plan"]
+        inv = self.day.inventory
+        if opt.courier:
+            store, run = opt.courier
+            self.booked_runs.add((store, run))
+            inv[store][opt.part] -= 1
+            self.taken.append((store, opt.part))
+        if opt.kind == "ALT_SHELF":
+            inv["MAIN"][opt.part] -= 1
+        if opt.borrow_from:                                   # the lender's part now comes by courier
+            self.reserved[opt.borrow_from].remove(opt.for_part)
+            self.reserved.setdefault(ro_id, []).append(opt.for_part)
+        self.disruption.pop(ro_id, None)
