@@ -71,3 +71,19 @@ def test_courier_times():
     assert O.courier_arrival(125, 18) == 240 + 20 + 22      # 11:00 run + travel
     assert O.courier_arrival(400, 18) == 420 + 42           # 1:40 PM: 15 min to pick, makes the 2 PM run
     assert O.courier_arrival(410, 18) > O.DAY               # 1:50 PM: misses it -> tomorrow's first run
+
+
+def test_a_job_that_cant_fit_today_is_never_given_a_fake_same_day_time():
+    """Regression: Sam's 4-hour job can't start before 11:42 and no engine tech has
+    4 free hours after that, so 'ready today' would be a made-up time."""
+    from app.agent.state import Session
+    from app.agent.tools import find_options
+    s = Session.demo()
+    for rid in ("RO-1043", "RO-1039"):
+        f = find_options(s, rid)
+        s.apply(rid, s.last_options[rid][f["engine_pick"]])
+    f = find_options(s, "RO-1046")
+    for o in s.last_options["RO-1046"].values():
+        if hasattr(o, "result") and o.result["ok"]:
+            on_board = "RO-1046" in o.result["plan"]["assignments"]
+            assert on_board or o.result["ready"] >= O.DAY       # scheduled today, or honestly tomorrow+

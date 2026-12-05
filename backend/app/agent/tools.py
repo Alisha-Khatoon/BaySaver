@@ -12,7 +12,7 @@ Bounded autonomy, enforced here in code rather than by asking the LLM nicely:
 """
 from __future__ import annotations
 
-from ..config import DEALER_NAME, clock
+from ..config import DAY_MINUTES, DEALER_NAME, clock
 from ..data.catalog import STORES
 from ..engine.options import recover
 from ..ml import eta_fn, get_models
@@ -34,18 +34,23 @@ def check_part(s: Session, part: str) -> dict:
     return {"part": part, "stock": stock, "our_shelf_promised_to": promised_to, "open_orders": orders}
 
 
-def find_options(s: Session, ro: str) -> dict:
-    stuck = {c["ro"]: c for c in s.stuck()}
-    if ro not in stuck:
+def find_options(s: Session, ro: str, pending_ok: bool = False) -> dict:
+    """pending_ok: also re-price a car already decided but not applied yet
+    (waiting for the customer or an advisor). The agent itself never uses it."""
+    stuck = {c["ro"]: c["part"] for c in s.stuck()}
+    part = stuck.get(ro) or (s.part_for(ro) if pending_ok else None)
+    if part is None:
         return {"error": f"{ro} isn't stuck (or already decided)"}
     eta, _ = get_models()
-    r = recover(s.day.ros[ro], stuck[ro]["part"], s.day, s.now, s.reserved, s.jobs,
+    r = recover(s.day.ros[ro], part, s.day, s.now, s.reserved, s.jobs,
                 eta_days=eta_fn(eta, s.dow), booked_runs=s.booked_runs)
     s.last_options[ro] = {o.id: o for o in r["options"]}
     s.last_options[ro]["_best"] = r["best"]
     s.last_options[ro]["_version"] = s.version          # the shop state these options were priced on
     shown = [o for o in r["options"] if o.result["ok"]][:4]   # top valid ones: keeps the prompt small
-    return {"ro": ro, "engine_pick": r["best"].id if r["best"] else None,
+    rob = s.day.ros[ro]
+    return {"ro": ro, "customer": rob.customer, "vehicle": rob.vehicle,
+            "engine_pick": r["best"].id if r["best"] else None,
             "options": [_summary(o) for o in shown],
             "hidden_options": len(r["options"]) - len(shown),
             "rule": "keep every promise first, then lowest true cost"}
@@ -88,11 +93,14 @@ def commit_option(s: Session, ro: str, option_id: str, reason: str) -> dict:
                             + [_choice(alt, s.dow) if alt else "call me, I'd like to talk to my advisor"]}
         msg = messages.compose("ask", facts)
         s.decisions.append(Decision(ro, summary, "awaiting_customer", "ask", reason, msg))
-        return {"status": "awaiting_customer", "sms": msg["text"]}
+        return {"status": "awaiting_customer", "customer": rob.customer, "vehicle": rob.vehicle,
+                "sms": msg["text"]}
     s.apply(ro, opt)
     msg = messages.for_decision(rob, opt)
     s.decisions.append(Decision(ro, summary, "applied", opt.result["consent"], reason, msg))
-    return {"status": "applied", "ready": opt.result["ready_label"], "sms": msg["text"] if msg else None}
+    return {"status": "applied", "customer": rob.customer, "vehicle": rob.vehicle,
+            "ready": opt.result["ready_label"], "note": "scheduled, not yet repaired",
+            "sms": msg["text"] if msg else None}
 
 
 def _situation(ro, opt, dow: int) -> str:
@@ -101,6 +109,9 @@ def _situation(ro, opt, dow: int) -> str:
         return (f"the part for your safety recall is on national backorder, expected {ready}. "
                 f"For your safety we recommend keeping the car with us; we'll give you a loaner "
                 f"at no cost until it's fixed.")
+    if opt.arrival < DAY_MINUTES:                       # part comes today, the repair just won't fit
+        return (f"the part arrives today at {clock(opt.arrival)}, but the repair can't be finished "
+                f"by {clock(ro.promised)}.")
     return f"we can't get the part in time for {clock(ro.promised)} today."
 
 

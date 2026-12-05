@@ -46,6 +46,7 @@ class Session:
     disruption: dict = field(default_factory=dict)       # ro -> part, for cars on the board but stuck
     taken: list = field(default_factory=list)            # (store, part) used by decisions today
     version: int = 0                                     # +1 on every change to the shop
+    finished: dict = field(default_factory=dict)         # jobs already done by `now` (kept for the board)
 
     @classmethod
     def demo(cls, now: int = DEMO_NOW) -> "Session":
@@ -53,6 +54,7 @@ class Session:
         day = copy.deepcopy(build_demo_day())
         jobs, held, reserved, morning = morning_plan(day)
         s = cls(day, now, DEMO_DOW, live_jobs(jobs, morning, now), morning, held, reserved)
+        s.finished = {rid: a for rid, a in morning["assignments"].items() if a["end"] <= now}
         s.disruption["RO-1043"] = "BP-220"         # found at diagnosis: no free pads on the shelf
         return s
 
@@ -72,6 +74,13 @@ class Session:
                             "part": ro.parts[0], "why": "; ".join(h["reasons"]), "on_lift": False,
                             "safety": ro.safety, "promised": clock(ro.promised)})
         return out
+
+    def part_for(self, rid: str) -> str | None:
+        """The part a car is waiting for, decided or not (for customer replies, advisors)."""
+        if rid in self.disruption:
+            return self.disruption[rid]
+        h = next((h for h in self.held if h["ro"] == rid), None)
+        return self.day.ros[rid].parts[0] if h else None
 
     def _decided(self, rid: str) -> bool:
         return any(d.ro == rid and d.status != "rejected" for d in self.decisions)

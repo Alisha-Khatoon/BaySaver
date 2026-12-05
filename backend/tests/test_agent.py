@@ -65,15 +65,21 @@ def test_sarah_borrows_and_the_recall_car_waits_for_the_customer(ruled):
 
 def test_transfers_share_one_courier_run(ruled):
     s, _ = ruled
-    assert len(s.booked_runs) == 1                       # one van to Store B carries all three parts
+    assert len(s.booked_runs) == 1                       # one van to Store B carries the parts
     assert decision(s, "RO-1039").option["true_cost_usd"] == 0
-    assert decision(s, "RO-1046").option["true_cost_usd"] == 0
+
+
+def test_sam_is_told_now_that_his_car_will_be_ready_tomorrow(ruled):
+    """The 4-hour job can't fit after the part lands, so Sam is asked at 9:05, not surprised at 4 PM."""
+    s, _ = ruled
+    sam = decision(s, "RO-1046")
+    assert sam.status == "awaiting_customer" and "tomorrow" in sam.message["text"]
 
 
 def test_stock_moves_exactly_once(ruled):
     s, _ = ruled
     b = s.day.inventory["STORE_B"]
-    assert (b["BP-220"], b["OS-710B"], b["TS-760"]) == (1, 0, 0)
+    assert (b["BP-220"], b["OS-710B"], b["TS-760"]) == (1, 0, 1)   # Sam's part waits for his yes
     assert "BP-220" in s.reserved["RO-1043"] and "BP-220" not in s.reserved.get("RO-1058", [])
 
 

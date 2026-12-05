@@ -35,8 +35,10 @@ How to work:
   have a strong reason not to (any other choice goes to a human advisor).
 - Decide cars ONE AT A TIME: each commit changes stock and the board, so always call
   find_options again for the next car rather than reusing old results.
-- Afterwards call check_upcoming_bookings, then finish with a short summary.
-Never invent times, prices or parts; only use what the tools return."""
+- Give every commit_option a one-sentence reason.
+- Afterwards call check_upcoming_bookings, then finish with a summary of at most two
+  sentences. Scheduled repairs are NOT completed yet; say "scheduled", not "done".
+Never invent times, prices, names or parts; only use what the tools return."""
 
 
 class Trace:
@@ -146,11 +148,16 @@ def run_rules(s: Session, trace: "Trace | None" = None) -> dict:
     return _result(s, trace, "rules", summarize(s))
 
 
-def run(s: Session) -> dict:
-    """Use the LLM when configured; otherwise (or if it fails) the playbook.
+def run(s: Session, mode: str = "auto", trace: "Trace | None" = None) -> dict:
+    """mode "auto": the LLM when configured, otherwise (or if it fails) the playbook.
+    mode "fast": the playbook straight away (demo backup, ~2 s).
     One notebook throughout: if the LLM fails mid-run, its steps stay and the
-    playbook carries on from the same state."""
-    trace = Trace()
+    playbook carries on from the same state. Pass a Trace to watch it live."""
+    trace = trace or Trace()
+    if mode == "fast":
+        out = run_rules(s, trace)
+        out["fallback_reason"] = "fast mode chosen"
+        return out
     if not llm.available():
         out = run_rules(s, trace)
         out["fallback_reason"] = "no LLM configured"

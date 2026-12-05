@@ -199,7 +199,11 @@ def evaluate(opt: Option, ro, live: list, now: int, baseline_late: set[str]) -> 
 
     if today and ro.id in plan["assignments"]:
         ready = plan["assignments"][ro.id]["end"]
-    else:                                                       # done on a later day
+    elif today:
+        # The part lands in time, but no qualified tech has room left today (the
+        # solver proved it). Honest answer: first job tomorrow morning.
+        ready = (target.release // DAY + 1) * DAY + ro.minutes
+    else:                                                       # part itself lands on a later day
         ready = _next_day_finish(target.release, ro.minutes)
 
     # Validator: an independent check of the new plan (consent judged separately below).

@@ -1,0 +1,110 @@
+"""The API end to end, the way the dashboard uses it (offline, fast mode).
+
+Run from the backend folder:  python -m pytest tests -q
+"""
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+@pytest.fixture(scope="module")
+def api():
+    with TestClient(app) as c:
+        yield c
+
+
+def wait(api, run_id, timeout=60):
+    since, steps = 0, []
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        r = api.get(f"/api/agent/run/{run_id}", params={"since": since}).json()
+        steps += r["steps"]                              # the dashboard appends new steps like this
+        since = r["next"]
+        if r["done"]:
+            return r, steps
+        time.sleep(0.2)
+    raise TimeoutError
+
+
+def test_state_before_the_agent(api):
+    s = api.post("/api/reset").json()
+    assert s["now_label"] == "9:05 AM" and s["kpis"]["cars_stuck"] == 4
+    assert {"ro", "bay", "tech", "start_label", "end_label", "status", "late"} <= set(s["board"][0])
+
+
+def test_live_run_streams_steps_and_unsticks_every_car(api):
+    api.post("/api/reset")
+    run_id = api.post("/api/agent/run", json={"mode": "fast"}).json()["run_id"]
+    final, steps = wait(api, run_id)
+    assert final["error"] is None and final["result"]["driver"] == "rules"
+    assert [s["kind"] for s in steps].count("tool") >= 8          # every step arrived, in order
+    s = api.get("/api/state").json()
+    assert s["kpis"]["cars_stuck"] == 0 and s["kpis"]["late_pickups"] == 0
+    assert s["kpis"]["courier_runs"] == 1 and s["kpis"]["awaiting_customer"] == 2   # Grace and Sam
+    assert s["kpis"]["cars_on_board"] == 26                         # 25 + Kevin; finished jobs stay visible
+
+
+def test_second_run_while_one_is_going_is_refused(api):
+    api.post("/api/reset")
+    first = api.post("/api/agent/run", json={"mode": "fast"}).json()["run_id"]
+    assert api.post("/api/agent/run", json={"mode": "fast"}).status_code == 409
+    wait(api, first)
+
+
+def test_customer_says_yes_to_the_recall_plan(api):
+    api.post("/api/reset")
+    wait(api, api.post("/api/agent/run", json={"mode": "fast"}).json()["run_id"])
+    r = api.post("/api/customer/RO-1038/reply", json={"choice": 1}).json()
+    assert r["status"] == "applied"
+    s = api.get("/api/state").json()
+    grace = next(d for d in s["decisions"] if d["ro"] == "RO-1038")
+    assert grace["consent"] == "customer_approved"
+    assert api.post("/api/customer/RO-1038/reply", json={"choice": 1}).status_code == 409   # can't answer twice
+
+
+def test_customer_wants_a_call(api):
+    api.post("/api/reset")
+    wait(api, api.post("/api/agent/run", json={"mode": "fast"}).json()["run_id"])
+    assert api.post("/api/customer/RO-1038/reply", json={"choice": 2}).json()["status"] == "advisor_callback"
+
+
+def test_bad_inputs_get_clear_errors(api):
+    api.post("/api/reset")
+    assert api.post("/api/customer/RO-1038/reply", json={"choice": 7}).status_code == 422
+    assert api.post("/api/customer/RO-1038/reply", json={"choice": 1}).status_code == 409   # nothing asked yet
+    assert api.get("/api/agent/run/nope").status_code == 404
+    assert api.post("/api/agent/run", json={"mode": "turbo"}).status_code == 422
+
+
+def test_what_if_options_bookings_and_model_report(api):
+    api.post("/api/reset")
+    o = api.get("/api/options/RO-1043").json()
+    assert o["engine_pick"] and o["customer"] == "Sarah K."
+    assert len(api.get("/api/bookings").json()["at_risk"]) >= 1
+    m = api.get("/api/models").json()
+    assert 0.75 <= m["eta"]["p80_coverage_trees"] <= 0.85
+
+
+def test_advisor_approves_an_override(api):
+    """The agent preferred a non-engine option: nothing moves until an advisor says yes."""
+    from app.agent.tools import commit_option, find_options
+    from app.main import shop
+    api.post("/api/reset")
+    with shop.lock:
+        found = find_options(shop.s, "RO-1043")
+        other = next(o["id"] for o in found["options"] if o["id"] != found["engine_pick"])
+        commit_option(shop.s, "RO-1043", other, "prefer a transfer over borrowing")
+    assert api.get("/api/state").json()["kpis"]["awaiting_advisor"] == 1
+    assert api.post("/api/advisor/RO-1043/decide", json={"approve": True}).json()["status"] == "applied"
+    assert api.get("/api/state").json()["kpis"]["cars_stuck"] == 3          # Sarah's car is moving now
+
+
+def test_sam_says_yes_and_his_car_is_booked_for_tomorrow(api):
+    api.post("/api/reset")
+    wait(api, api.post("/api/agent/run", json={"mode": "fast"}).json()["run_id"])
+    assert api.post("/api/customer/RO-1046/reply", json={"choice": 1}).json()["status"] == "applied"
+    s = api.get("/api/state").json()
+    assert s["kpis"]["awaiting_customer"] == 1 and s["kpis"]["cars_stuck"] == 0
