@@ -56,7 +56,7 @@ def _guard(fn, *args):
         raise HTTPException(409, str(e))
 
 
-@app.get("/api/health")
+@app.head("/api/health")
 def health():
     return {"ok": True}
 
