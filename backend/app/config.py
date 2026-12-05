@@ -53,6 +53,9 @@ EXPRESS_MAX_MINUTES = 45           # express-lane bays only take short maintenan
 OEM_ONLY_FOR = ("warranty", "safety_critical")
 
 # --- Decision engine --------------------------------------------------------
+# Fixed thread count so the same input gives the same plan on every machine (a laptop
+# with 8 cores and a 0.1-CPU server must agree). Overridable for big servers.
+SOLVER_WORKERS = int(os.getenv("SOLVER_WORKERS", "2"))
 SOLVER_TIME_LIMIT_S = 2.0          # CP-SAT time box per plan (computer thinking time)
 # How the scheduler trades promises against extra revenue. Dealer-configurable.
 #   "promise_first": first minimise lateness; only then fill spare capacity (our default,

@@ -12,13 +12,12 @@ Two ideas keep it fast as dealerships get bigger:
 """
 from __future__ import annotations
 
-import os
 import time
 from dataclasses import dataclass
 
 from ortools.sat.python import cp_model
 
-from ..config import DAY_MINUTES, EXPRESS_MAX_MINUTES, SCHEDULER_POLICY, SOLVER_TIME_LIMIT_S
+from ..config import DAY_MINUTES, EXPRESS_MAX_MINUTES, SCHEDULER_POLICY, SOLVER_TIME_LIMIT_S, SOLVER_WORKERS
 from ..data.catalog import LUNCH_MINUTES
 from .greedy import elapsed, greedy_plan
 
@@ -284,34 +283,72 @@ def _greedy_result(jobs, bays, blocks, start_plan, ms, policy) -> dict:
 def _number_bays(assignments: dict, bays: list[dict], blocks: list[Block], prev_bay: dict) -> None:
     """Give each job a real bay number inside its pool.
 
-    Walk through jobs in start order; take the job's previous bay if it is free
-    (fewer cars shuffled around), otherwise any free bay. The pool limit the
-    solver enforced guarantees a free bay always exists.
+    Fast path: walk jobs in start order and put each in a bay that is free for its
+    whole slot, preferring its previous bay (fewer cars shuffled). Bays can be busy
+    in the future (a car pinned to B3 from 9:05, a block), so we check real busy
+    times, not just "free since". If the fast path ever gets stuck, an exact
+    assignment (tiny CP-SAT model with fixed times) finds the numbering, which
+    always exists because the solver kept every pool within its bay count.
     """
-    free_at = {b["id"]: 0 for b in bays}                    # when each bay becomes free
+    busy = {b["id"]: [] for b in bays}
     for bl in blocks:
-        free_at[bl.bay] = max(free_at[bl.bay], bl.end)
+        busy[bl.bay].append((bl.start, bl.end))
     for a in assignments.values():
         if a.get("fixed"):
-            free_at[a["bay"]] = max(free_at[a["bay"]], a["end"])
+            busy[a["bay"]].append((a["start"], a["end"]))
+    free = lambda bay, s, e: all(e <= b0 or s >= b1 for b0, b1 in busy[bay])
     todo = sorted((a["start"], rid) for rid, a in assignments.items() if not a.get("fixed"))
-    for st, rid in todo:
+    placed = {}
+    for _, rid in todo:
         a = assignments[rid]
-        options = [b["id"] for b in bays if b["type"] == a["pool"] and free_at[b["id"]] <= st]
-        if not options:                                     # should never happen; fail loudly
-            raise RuntimeError(f"bay numbering failed for {rid}")
+        options = [b["id"] for b in bays if b["type"] == a["pool"] and free(b["id"], a["start"], a["end"])]
+        if not options:
+            _number_bays_exact(assignments, bays, blocks)
+            return
         bay = prev_bay.get(rid) if prev_bay.get(rid) in options else options[0]
-        a["bay"] = bay
-        free_at[bay] = a["end"]
+        placed[rid] = bay
+        busy[bay].append((a["start"], a["end"]))
+    for rid, bay in placed.items():
+        assignments[rid]["bay"] = bay
+
+
+def _number_bays_exact(assignments: dict, bays: list[dict], blocks: list[Block]) -> None:
+    m = cp_model.CpModel()
+    per_bay = {b["id"]: [] for b in bays}
+    for bl in blocks:
+        per_bay[bl.bay].append(m.NewFixedSizeIntervalVar(bl.start, bl.end - bl.start, "blk"))
+    pick = {}
+    for rid, a in assignments.items():
+        if a.get("fixed"):
+            per_bay[a["bay"]].append(m.NewFixedSizeIntervalVar(a["start"], a["end"] - a["start"], rid))
+            continue
+        lits = {}
+        for b in bays:
+            if b["type"] == a["pool"]:
+                lit = m.NewBoolVar(f"{rid}_{b['id']}")
+                per_bay[b["id"]].append(m.NewOptionalFixedSizeIntervalVar(a["start"], a["end"] - a["start"], lit, rid))
+                lits[b["id"]] = lit
+        m.AddExactlyOne(lits.values())
+        pick[rid] = lits
+    for ivs in per_bay.values():
+        m.AddNoOverlap(ivs)
+    solver = cp_model.CpSolver()
+    solver.parameters.num_workers = 1
+    if solver.Solve(m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        raise RuntimeError("bay numbering impossible: the plan breaks a bay limit")
+    for rid, lits in pick.items():
+        assignments[rid]["bay"] = next(b for b, lit in lits.items() if solver.Value(lit))
 
 
 def _solver(time_limit: float) -> cp_model.CpSolver:
     """Deterministic search: same inputs -> same plan (important for a live demo)."""
     solver = cp_model.CpSolver()
-    solver.parameters.num_workers = max(1, min(8, os.cpu_count() or 1))
+    solver.parameters.num_workers = SOLVER_WORKERS
     solver.parameters.interleave_search = True
     solver.parameters.max_deterministic_time = time_limit
-    solver.parameters.max_time_in_seconds = time_limit * 2       # wall-clock safety cap
+    # The budget is counted in "deterministic time" (work done), not seconds, so a slow
+    # CPU gets the same answer, just later. The wall-clock cap is only a runaway guard.
+    solver.parameters.max_time_in_seconds = time_limit * 30
     solver.parameters.random_seed = 7
     return solver
 

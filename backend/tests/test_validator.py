@@ -148,3 +148,14 @@ def test_scheduler_output_always_validates(policy):
     """The scheduler and the validator agree, whichever policy the dealer picks."""
     plan = solve(JOBS, BAYS, TECHS, now=0, time_limit=1.0, policy=policy)
     assert check(plan)["ok"], check(plan)["errors"]
+
+
+def test_bay_numbering_respects_a_car_pinned_later_in_the_day():
+    """Regression: a car pinned to B3 from 9:05 must not block B3 for the whole morning."""
+    from app.engine.scheduler import _number_bays
+    lifts = [{"id": "L1", "type": "lift"}, {"id": "L2", "type": "lift"}]
+    a = {"pinned": {"bay": "L1", "tech": "T1", "start": 125, "end": 200, "fixed": True},
+         "early1": {"pool": "lift", "start": 0, "end": 100},
+         "early2": {"pool": "lift", "start": 10, "end": 110}}
+    _number_bays(a, lifts, [], {})
+    assert {a["early1"]["bay"], a["early2"]["bay"]} == {"L1", "L2"}     # L1 is free before 9:05
