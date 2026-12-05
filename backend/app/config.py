@@ -39,6 +39,9 @@ RUSH_FEE = 60                      # ASSUMPTION: next-morning expedite from a su
 # Shadow cost, not a real payment: how strongly the optimiser avoids breaking a
 # pickup promise. Each dealer sets its own; default ~ 1/3 of one future repair order.
 PROMISE_BREAK_WEIGHT = 150
+# Shadow cost per business hour a customer waits past their promise, so being 2 hours
+# late is never "as good as" being 2 weeks late. ASSUMPTION, dealer-tunable.
+DELAY_COST_PER_HOUR = 10
 
 COURIER_RUNS = [240, 420]          # inter-store runs leave 11:00 AM and 2:00 PM
 MOVE_OUT_MINUTES = 10              # lower and park a stalled car to free the bay

@@ -236,6 +236,18 @@ def build_bookings() -> list[dict]:
 # --------------------------------------------------------------------------
 # History the models learn from
 # --------------------------------------------------------------------------
+def sample_delivery_days(rng, supplier: dict, cat: str, dow: int, qty: int) -> tuple[float, bool]:
+    """The TRUE delivery time of one order. The history the ML model learns from and
+    the simulation both draw from this one rule, so they describe the same world."""
+    promised = quoted_days(supplier, cat)
+    slip = supplier["true_ratio"] * (1 + 0.12 * (dow == 4) + 0.03 * (qty - 1))   # Fridays + big orders slip
+    actual = max(0.5, rng.normal(promised * slip, supplier["noise"] * promised))
+    backordered = rng.random() < supplier["backorder_rate"] * (3 if cat == "safety" else 1)
+    if backordered:
+        actual += rng.uniform(7, 28)                    # long-tail backorders (weeks)
+    return round(actual, 2), bool(backordered)
+
+
 def supplier_history(n: int = 3000, seed: int = 7) -> pd.DataFrame:
     """Past purchase orders: what each supplier promised vs. what happened."""
     rng = np.random.default_rng(seed)
@@ -248,14 +260,9 @@ def supplier_history(n: int = 3000, seed: int = 7) -> pd.DataFrame:
             continue                                    # no aftermarket airbags
         dow, qty = int(rng.integers(0, 5)), int(rng.integers(1, 5))
         promised = quoted_days(s, cat)
-        slip = s["true_ratio"] * (1 + 0.12 * (dow == 4) + 0.03 * (qty - 1))   # Fridays + big orders slip
-        actual = max(0.5, rng.normal(promised * slip, s["noise"] * promised))
-        backordered = rng.random() < s["backorder_rate"] * (3 if cat == "safety" else 1)
-        if backordered:
-            actual += rng.uniform(7, 28)                # long-tail backorders (weeks)
+        actual, backordered = sample_delivery_days(rng, s, cat, dow, qty)
         rows.append({"supplier": s["id"], "category": cat, "dow": dow, "qty": qty,
-                     "promised_days": promised, "actual_days": round(actual, 2),
-                     "backordered": bool(backordered)})
+                     "promised_days": promised, "actual_days": actual, "backordered": backordered})
     return pd.DataFrame(rows)
 
 

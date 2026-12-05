@@ -1,0 +1,77 @@
+{
+  "days": 40,
+  "seeds": [
+    1000,
+    1039
+  ],
+  "assumptions": {
+    "advisor_call_minutes": 45,
+    "p_sister_store_has_part": {
+      "STORE_B": 0.45,
+      "STORE_C": 0.35
+    },
+    "disruption_mix": {
+      "missing": 0.75,
+      "wrong_part": 0.17,
+      "backorder": 0.08
+    },
+    "same_solver_both_arms": true,
+    "early_detection": "not credited (both arms discover at the same moment)"
+  },
+  "today": {
+    "stalls": 133,
+    "escalated": 0,
+    "promise_kept_pct": 19.5,
+    "told_time_kept_pct": 84.2,
+    "avg_delay_hours": 49.0,
+    "idle_bay_minutes_per_stall": 55.0,
+    "decision_minutes_per_stall": 45.0,
+    "dealer_spend_per_stall": 127.7,
+    "idle_cost_per_stall": 151.0,
+    "other_customers_made_late": 2,
+    "options_used": {
+      "rush": 63,
+      "transfer": 70
+    }
+  },
+  "baysaver": {
+    "stalls": 133,
+    "escalated": 0,
+    "promise_kept_pct": 19.5,
+    "told_time_kept_pct": 99.2,
+    "avg_delay_hours": 45.41,
+    "idle_bay_minutes_per_stall": 9.6,
+    "decision_minutes_per_stall": 0.02,
+    "dealer_spend_per_stall": 101.2,
+    "idle_cost_per_stall": 26.9,
+    "other_customers_made_late": 2,
+    "options_used": {
+      "alt_shelf": 2,
+      "backorder": 10,
+      "borrow": 8,
+      "order": 9,
+      "rush": 47,
+      "transfer": 57
+    }
+  },
+  "baysaver_with_7am_check": {
+    "stalls": 133,
+    "escalated": 0,
+    "promise_kept_pct": 30.1,
+    "told_time_kept_pct": 99.2,
+    "avg_delay_hours": 44.03,
+    "idle_bay_minutes_per_stall": 0.0,
+    "decision_minutes_per_stall": 0.03,
+    "dealer_spend_per_stall": 97.1,
+    "idle_cost_per_stall": 0.0,
+    "other_customers_made_late": 0,
+    "options_used": {
+      "alt_shelf": 2,
+      "backorder": 10,
+      "borrow": 8,
+      "order": 9,
+      "rush": 47,
+      "transfer": 57
+    }
+  }
+}

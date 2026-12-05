@@ -10,7 +10,8 @@ For one stuck car we:
   6. pick: keep every promise first, then lowest true cost (choose).
 
 True cost = dealer spend (courier, rush) + loaner days + idle bay time
-            + PROMISE_BREAK_WEIGHT for every customer whose promise breaks.
+            + PROMISE_BREAK_WEIGHT for every customer whose promise breaks
+            + DELAY_COST_PER_HOUR for every business hour they wait past it.
 Parts quality is never traded silently: an aftermarket part is only offered
 for customer-pay, non-safety jobs, and always needs the customer's consent.
 """
@@ -20,7 +21,7 @@ import copy
 import math
 from dataclasses import dataclass, field
 
-from ..config import (BORROW_SAFETY_MARGIN_MIN, COURIER_BASE, COURIER_PER_KM, COURIER_RUNS, DAY_MINUTES, LABOR_RATE_PER_HOUR,
+from ..config import (BORROW_SAFETY_MARGIN_MIN, COURIER_BASE, DELAY_COST_PER_HOUR, COURIER_PER_KM, COURIER_RUNS, DAY_MINUTES, LABOR_RATE_PER_HOUR,
                       LOANER_PER_DAY, MOVE_OUT_MINUTES, PROMISE_BREAK_WEIGHT, RUSH_FEE, clock)
 from ..data.catalog import BAYS, PARTS, STORES, SUPPLIERS, TECHS, part_category, quoted_days
 from .consent import consent_tier, Change
@@ -222,6 +223,11 @@ def evaluate(opt: Option, ro, live: list, now: int, baseline_late: set[str]) -> 
     knock_on = sorted(late_now - baseline_late - {ro.id})
     target_late = ready > ro.promised
     broken = int(target_late) + len(knock_on)
+    # How LATE, not just whether: business hours past each broken promise (this car + knock-on).
+    promised = {j.id: j.promised for j in jobs}
+    late_hours = business_hours_late(ready, ro.promised) + sum(
+        business_hours_late(plan["assignments"][k]["end"], promised[k]) for k in knock_on)
+    delay_cost = round(late_hours * DELAY_COST_PER_HOUR)
 
     days_out = ready // DAY                                     # nights the customer is without the car
     loaner_days = days_out if (ro.needs_loaner or ro.safety) else 0
@@ -233,9 +239,19 @@ def evaluate(opt: Option, ro, live: list, now: int, baseline_late: set[str]) -> 
             "promise_kept": not target_late, "knock_on_late": knock_on, "broken_promises": broken,
             "spend": opt.spend, "loaner_days": loaner_days, "loaner": loaner,
             "idle_minutes": idle, "idle_cost": idle_cost, "promise_cost": broken * PROMISE_BREAK_WEIGHT,
-            "true_cost": round(opt.spend + loaner + idle_cost + broken * PROMISE_BREAK_WEIGHT),
+            "late_hours": round(late_hours, 1), "delay_cost": delay_cost,
+            "true_cost": round(opt.spend + loaner + idle_cost + broken * PROMISE_BREAK_WEIGHT + delay_cost),
             "customer_delta": opt.customer_delta, "consent": tier, "consent_reason": why,
             "solver_ms": plan["ms"], "plan": plan, "jobs": jobs, "blocks": [b.__dict__ for b in blocks]}
+
+
+def business_hours_late(ready: int, promised: int) -> float:
+    """Hours past the promise, counting only shop hours (11 per day), so a car late
+    by 'tomorrow morning' isn't charged for the night."""
+    if ready <= promised:
+        return 0.0
+    days, rem = divmod(ready - promised, DAY)
+    return days * DAY_MINUTES / 60 + min(rem, DAY_MINUTES) / 60
 
 
 def _next_day_finish(release: int, minutes: int) -> int:

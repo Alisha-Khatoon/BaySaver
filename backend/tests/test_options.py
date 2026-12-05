@@ -87,3 +87,9 @@ def test_a_job_that_cant_fit_today_is_never_given_a_fake_same_day_time():
         if hasattr(o, "result") and o.result["ok"]:
             on_board = "RO-1046" in o.result["plan"]["assignments"]
             assert on_board or o.result["ready"] >= O.DAY       # scheduled today, or honestly tomorrow+
+
+
+def test_two_hours_late_beats_two_weeks_late():
+    """Regression (found by the simulation): lateness is priced by how long, not just yes/no."""
+    assert O.business_hours_late(500, 400) < O.business_hours_late(400 + 14 * O.DAY, 400)
+    assert O.business_hours_late(300, 400) == 0
