@@ -43,8 +43,11 @@ def find_options(s: Session, ro: str) -> dict:
                 eta_days=eta_fn(eta, s.dow), booked_runs=s.booked_runs)
     s.last_options[ro] = {o.id: o for o in r["options"]}
     s.last_options[ro]["_best"] = r["best"]
+    s.last_options[ro]["_version"] = s.version          # the shop state these options were priced on
+    shown = [o for o in r["options"] if o.result["ok"]][:4]   # top valid ones: keeps the prompt small
     return {"ro": ro, "engine_pick": r["best"].id if r["best"] else None,
-            "options": [_summary(o) for o in r["options"]],
+            "options": [_summary(o) for o in shown],
+            "hidden_options": len(r["options"]) - len(shown),
             "rule": "keep every promise first, then lowest true cost"}
 
 
@@ -60,7 +63,16 @@ def commit_option(s: Session, ro: str, option_id: str, reason: str) -> dict:
     opts = s.last_options.get(ro)
     if not opts or option_id not in opts:
         return {"error": f"{option_id} isn't one of the options found for {ro}. Call find_options first."}
+    if opts["_version"] != s.version:                   # another decision changed stock or the board
+        return {"error": f"options for {ro} are out of date (another car was decided since). "
+                         f"Call find_options again."}
     opt, best = opts[option_id], opts["_best"]
+    reason = (reason or "").strip()
+    if not reason:
+        if best is not None and opt.id == best.id:
+            reason = "engine pick: keeps promises at the lowest true cost"
+        else:                                           # an override must say why
+            return {"error": "choosing something other than engine_pick needs a reason for the advisor"}
     if not opt.result["ok"]:
         return {"error": f"{option_id} failed validation: {[e['code'] for e in opt.result['errors']]}"}
     rob = s.day.ros[ro]

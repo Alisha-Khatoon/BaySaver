@@ -45,6 +45,7 @@ class Session:
     last_options: dict = field(default_factory=dict)     # ro -> {option id: Option} from find_options
     disruption: dict = field(default_factory=dict)       # ro -> part, for cars on the board but stuck
     taken: list = field(default_factory=list)            # (store, part) used by decisions today
+    version: int = 0                                     # +1 on every change to the shop
 
     @classmethod
     def demo(cls, now: int = DEMO_NOW) -> "Session":
@@ -95,3 +96,4 @@ class Session:
             self.reserved[opt.borrow_from].remove(opt.for_part)
             self.reserved.setdefault(ro_id, []).append(opt.for_part)
         self.disruption.pop(ro_id, None)
+        self.version += 1

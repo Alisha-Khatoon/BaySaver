@@ -61,38 +61,72 @@ def _call(s: Session, trace: Trace, name: str, args: dict) -> dict:
 
 
 # --- driver 1: the LLM chooses the investigation path -----------------------------------
-def run_llm(s: Session) -> dict | None:
-    trace = Trace()
+def run_llm(s: Session, trace: "Trace | None" = None) -> dict | None:
+    """Returns the result, or None if the LLM failed (trace keeps what it did so far).
+
+    The LLM's word that it's "done" is checked, not trusted: if any car is still
+    stuck, it's told which ones and must carry on (once). run() then hands any
+    leftovers to the playbook, so no car is ever silently dropped.
+    """
+    trace = trace or Trace()
     msgs = [{"role": "system", "content": SYSTEM.format(now=clock(s.now))},
             {"role": "user", "content": "New disruption reported. Please handle today's stuck cars."}]
+    nudged = False
     for _ in range(AGENT_MAX_STEPS):
-        reply = llm.chat(msgs, SCHEMAS)
-        if reply is None:
-            return None                                        # LLM down: caller falls back to rules
+        reply = llm.chat(_compact(msgs), SCHEMAS)
+        if reply is None:                                      # LLM down: caller falls back to rules
+            trace.add("llm_failed", why=llm.last_error)
+            return None
         msgs.append({k: v for k, v in reply.items() if k in ("role", "content", "tool_calls")})
         calls = reply.get("tool_calls") or []
+        finishing = not calls or any(c["function"]["name"] == "finish" for c in calls)
+        if finishing:
+            notes = reply.get("content") or ""
+            for c in calls:
+                if c["function"]["name"] == "finish":
+                    try:
+                        notes = json.loads(c["function"].get("arguments") or "{}").get("summary", notes)
+                    except ValueError:
+                        pass
+            left = [c["ro"] for c in s.stuck()]
+            if left and not nudged:                            # claims done, but it isn't
+                nudged = True
+                note = f"Not finished: these cars are still stuck: {', '.join(left)}. Handle them first."
+                trace.add("check", why=note)
+                for c in calls:                                # every tool call needs an answer
+                    msgs.append({"role": "tool", "tool_call_id": c["id"], "content": note})
+                if not calls:
+                    msgs.append({"role": "user", "content": note})
+                continue
+            trace.add("finish", summary=notes)
+            return _result(s, trace, "llm", summarize(s), notes)
         if reply.get("content"):
             trace.add("thought", text=reply["content"])
-        if not calls:
-            break
         for c in calls:
             name = c["function"]["name"]
             try:
                 args = json.loads(c["function"].get("arguments") or "{}")
             except ValueError:
                 args = {}
-            if name == "finish":
-                trace.add("finish", summary=args.get("summary", ""))
-                return _result(s, trace, "llm", args.get("summary", ""))
             out = _call(s, trace, name, args)
             msgs.append({"role": "tool", "tool_call_id": c["id"], "content": json.dumps(out, default=str)})
     trace.add("stopped", why=f"step limit ({AGENT_MAX_STEPS}) reached")
-    return _result(s, trace, "llm", "Stopped at the step limit; remaining cars need an advisor.")
+    return _result(s, trace, "llm", summarize(s))
+
+
+def _compact(msgs: list[dict], keep: int = 2) -> list[dict]:
+    """Short memory: only the latest `keep` tool results go in full; older ones are
+    trimmed (those cars are already decided). Keeps every call well under the
+    free tier's tokens-per-minute limit instead of growing with each step."""
+    tool_idx = [i for i, m in enumerate(msgs) if m["role"] == "tool"]
+    old = set(tool_idx[:-keep])
+    return [dict(m, content=m["content"][:160] + " ...(trimmed)") if i in old and len(m["content"]) > 160
+            else m for i, m in enumerate(msgs)]
 
 
 # --- driver 2: the fixed playbook ----------------------------------------------------
-def run_rules(s: Session) -> dict:
-    trace = Trace()
+def run_rules(s: Session, trace: "Trace | None" = None) -> dict:
+    trace = trace or Trace()
     while True:
         stuck = _call(s, trace, "list_stuck_cars", {})["stuck"]
         stuck = [c for c in stuck if c["ro"] not in {d.ro for d in s.decisions}]
@@ -113,13 +147,25 @@ def run_rules(s: Session) -> dict:
 
 
 def run(s: Session) -> dict:
-    """Use the LLM when configured; otherwise (or if it fails) the playbook."""
-    if llm.available():
-        out = run_llm(s)
-        if out is not None:
-            return out
-    out = run_rules(s)
-    out["fallback_reason"] = llm.last_error or "no LLM configured"
+    """Use the LLM when configured; otherwise (or if it fails) the playbook.
+    One notebook throughout: if the LLM fails mid-run, its steps stay and the
+    playbook carries on from the same state."""
+    trace = Trace()
+    if not llm.available():
+        out = run_rules(s, trace)
+        out["fallback_reason"] = "no LLM configured"
+        return out
+    out = run_llm(s, trace)
+    if out is not None and not s.stuck():
+        return out
+    if out is None:
+        reason = trace.steps[-1].get("why", "") if trace.steps else ""
+    else:                                                       # LLM stopped with cars left over
+        reason = f"LLM finished with {len(s.stuck())} car(s) still stuck"
+    notes = out.get("agent_notes", "") if out else ""
+    trace.add("takeover", why=f"{reason}; rule-based playbook continues from the current state")
+    out = run_rules(s, trace)
+    out.update(driver="llm+rules", fallback_reason=reason, agent_notes=notes)
     return out
 
 
@@ -138,6 +184,8 @@ def summarize(s: Session) -> str:
     return " ".join(parts) + f" Courier runs booked: {shared}."
 
 
-def _result(s: Session, trace: Trace, driver: str, summary: str) -> dict:
-    return {"driver": driver, "summary": summary, "steps": trace.steps,
+def _result(s: Session, trace: Trace, driver: str, summary: str, notes: str = "") -> dict:
+    """summary: written by code from what actually happened (always true).
+    agent_notes: the LLM's own write-up, shown as notes, never as the record."""
+    return {"driver": driver, "summary": summary, "agent_notes": notes, "steps": trace.steps,
             "decisions": [d.__dict__ for d in s.decisions], "ms": trace.steps[-1]["t_ms"] if trace.steps else 0}

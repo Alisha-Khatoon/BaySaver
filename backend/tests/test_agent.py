@@ -120,7 +120,8 @@ def test_llm_failure_mid_run_is_taken_over_by_the_playbook():
     llm._override = fake([("commit_option", {"ro": "RO-1043", "option_id": pick, "reason": "engine pick"}),
                           None])                         # API dies after the first decision
     out = agent.run(s)
-    assert out["driver"] == "rules"
+    assert out["driver"] == "llm+rules"
+    assert any(st["kind"] == "takeover" for st in out["steps"])          # one notebook, both drivers
     assert len(s.decisions) == 4 and [d.ro for d in s.decisions].count("RO-1043") == 1
 
 
@@ -142,3 +143,46 @@ def test_llm_sms_with_correct_facts_is_used():
 
 def test_made_up_price_is_caught():
     assert not messages.facts_ok("It'll cost $40 extra.", FACTS)
+
+
+def test_options_go_stale_after_another_decision():
+    """Options priced before another car was decided can't be committed."""
+    s = Session.demo()
+    early = agent.FUNCS["find_options"](s, "RO-1039")["engine_pick"]
+    sarah = agent.FUNCS["find_options"](s, "RO-1043")["engine_pick"]
+    agent.FUNCS["commit_option"](s, "RO-1043", sarah, "engine pick")
+    out = agent.FUNCS["commit_option"](s, "RO-1039", early, "engine pick")
+    assert "out of date" in out["error"]
+
+
+def test_old_tool_results_are_trimmed_to_save_tokens():
+    msgs = [{"role": "system", "content": "x"}] + [{"role": "tool", "content": "y" * 1000}] * 4
+    sent = agent._compact(msgs)
+    assert [len(m["content"]) for m in sent[1:]] == [173, 173, 1000, 1000]
+
+
+def test_a_plain_text_answer_ends_the_run_cleanly():
+    s = Session.demo()
+    s.disruption.clear(); s.held = []                      # nothing stuck: finishing is legitimate
+    llm._override = fake([("list_stuck_cars", {})])      # then answers in plain text, no finish() call
+    out = agent.run_llm(s)
+    assert out["steps"][-1]["kind"] == "finish" and out["agent_notes"] == "All handled."
+
+
+def test_an_override_without_a_reason_is_refused():
+    s = Session.demo()
+    found = agent.FUNCS["find_options"](s, "RO-1043")
+    other = next(o["id"] for o in found["options"] if o["id"] != found["engine_pick"])
+    assert "needs a reason" in agent.FUNCS["commit_option"](s, "RO-1043", other, "")["error"]
+
+
+def test_finishing_early_gets_a_nudge_then_the_playbook_finishes_the_job():
+    """The LLM says it's done with cars still stuck: it's told, and leftovers never get dropped."""
+    s = Session.demo()
+    llm._override = fake([("finish", {"summary": "All cars handled."}),
+                          ("finish", {"summary": "Really, all handled."})])
+    out = agent.run(s)
+    kinds = [st["kind"] for st in out["steps"]]
+    assert "check" in kinds and "takeover" in kinds
+    assert s.stuck() == [] and len(s.decisions) == 4
+    assert "All cars" not in out["summary"]                # the record comes from code, not the LLM

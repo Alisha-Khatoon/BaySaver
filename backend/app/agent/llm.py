@@ -7,6 +7,7 @@ back to the rule-based path, so the product never depends on the LLM being up.
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 
@@ -28,7 +29,11 @@ def chat(messages: list[dict], tools: list[dict] | None = None) -> dict | None:
     if not LLM_API_KEY:
         last_error = "no API key found (set GROQ_API_KEY in backend/.env)"
         return None
-    body = {"model": LLM_MODEL, "messages": messages, "temperature": 0}
+    # Free tiers cap tokens per minute, and Groq counts the reply budget too, so keep
+    # the budget tight and (for gpt-oss) the hidden reasoning short.
+    body = {"model": LLM_MODEL, "messages": messages, "temperature": 0, "max_tokens": 700}
+    if "gpt-oss" in LLM_MODEL:
+        body["reasoning_effort"] = "low"
     if tools:
         body["tools"] = tools
         body["tool_choice"] = "auto"
@@ -39,17 +44,22 @@ def chat(messages: list[dict], tools: list[dict] | None = None) -> dict | None:
                                           # Groq sits behind Cloudflare, which blocks Python's default
                                           # "Python-urllib" user agent (error 1010). Name ourselves.
                                           "User-Agent": "BaySaver/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_S) as resp:
-            last_error = ""
-            return json.loads(resp.read())["choices"][0]["message"]
-    except urllib.error.HTTPError as e:                   # the API answered with an error
-        detail = e.read().decode(errors="ignore")[:300]
-        last_error = f"HTTP {e.code} from {LLM_BASE_URL}: {detail}"
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        last_error = f"couldn't reach {LLM_BASE_URL}: {e}"
-    except (KeyError, ValueError) as e:
-        last_error = f"unexpected reply format: {e}"
+    for attempt in (1, 2):                                # one retry if we hit the rate limit
+        try:
+            with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_S) as resp:
+                last_error = ""
+                return json.loads(resp.read())["choices"][0]["message"]
+        except urllib.error.HTTPError as e:               # the API answered with an error
+            detail = e.read().decode(errors="ignore")[:300]
+            last_error = f"HTTP {e.code} from {LLM_BASE_URL}: {detail}"
+            if e.code == 429 and attempt == 1:            # free tiers cap tokens per minute
+                time.sleep(min(float(e.headers.get("retry-after", 5) or 5) + 1, 30))
+                continue
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last_error = f"couldn't reach {LLM_BASE_URL}: {e}"
+        except (KeyError, ValueError) as e:
+            last_error = f"unexpected reply format: {e}"
+        break
     return None
 
 
