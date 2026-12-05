@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+        working-directory: backend
+      - run: python -m pytest tests -q
+        working-directory: backend
+
+  dashboard-build:
+    name: Dashboard build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  container-smoke-test:
+    name: Docker image build and smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t baysaver:ci .
+      - name: Start container and test fast mode
+        run: |
+          set -eu
+          docker run -d --name baysaver-smoke -p 8000:8000 -e PORT=8000 baysaver:ci
+          cleanup() {
+            docker rm -f baysaver-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://localhost:8000/api/health; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs baysaver-smoke
+            echo "Container did not become healthy in time."
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          import time
+          import urllib.request
+
+          base = "http://localhost:8000"
+
+          def request(path, method="GET", payload=None):
+              data = None if payload is None else json.dumps(payload).encode()
+              req = urllib.request.Request(
+                  base + path,
+                  data=data,
+                  method=method,
+                  headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req, timeout=10) as response:
+                  return json.load(response)
+
+          request("/api/reset", "POST")
+          run_id = request("/api/agent/run", "POST", {"mode": "fast"})["run_id"]
+          since = 0
+          deadline = time.monotonic() + 120
+          while time.monotonic() < deadline:
+              result = request(f"/api/agent/run/{run_id}?since={since}")
+              since = result["next"]
+              if result["done"]:
+                  if result["error"]:
+                      raise AssertionError(f"Fast mode failed: {result['error']}")
+                  break
+              time.sleep(0.5)
+          else:
+              raise TimeoutError("Fast mode did not finish in 120 seconds")
+
+          state = request("/api/state")
+          assert state["kpis"]["cars_stuck"] == 0, state["kpis"]
+          print("Fast mode completed; all cars are unstuck.")
+          PY
