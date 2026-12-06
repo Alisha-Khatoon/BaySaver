@@ -20,6 +20,7 @@ export default function App() {
   const [models, setModels] = useState(null);
   const [error, setError] = useState("");
   const timer = useRef(null);
+  const stopPolling = () => clearTimeout(timer.current);
 
   const refresh = useCallback(async () => {
     try {
@@ -33,7 +34,7 @@ export default function App() {
   useEffect(() => {
     refresh();
     api.models().then(setModels).catch(() => {});
-    return () => clearInterval(timer.current);
+    return () => clearTimeout(timer.current);
   }, [refresh]);
 
   const guard = (fn) => async (...args) => {
@@ -51,29 +52,34 @@ export default function App() {
     setSteps([]);
     setRun({ id: run_id, mode, done: false });
     let since = 0;
-    clearInterval(timer.current);
-    timer.current = setInterval(async () => {
+    stopPolling();
+    const poll = async () => {
       try {
         const r = await api.runStatus(run_id, since);
-        since = r.next;
+        // r.steps are the steps from index (r.next - r.steps.length) onwards. Placing them
+        // by position (not appending) means a repeated answer can never duplicate a step.
+        const from = r.next - r.steps.length;
         if (r.steps.length) {
-          setSteps((old) => [...old, ...r.steps]);
+          setSteps((old) => [...old.slice(0, from), ...r.steps]);
           refresh();                                   // board changes as decisions land
         }
+        since = r.next;
         if (r.done) {
-          clearInterval(timer.current);
           setRun({ id: run_id, mode, done: true, result: r.result, error: r.error });
           refresh();
+          return;
         }
+        // Ask again only after this answer arrived: one request at a time, even on a slow server.
+        timer.current = setTimeout(poll, 800);
       } catch (e) {
-        clearInterval(timer.current);
         setError(e.message);
       }
-    }, 800);
+    };
+    poll();
   });
 
   const reset = guard(async () => {
-    clearInterval(timer.current);
+    stopPolling();
     await api.reset();
     setSteps([]);
     setRun(null);
