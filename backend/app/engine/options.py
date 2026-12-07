@@ -273,13 +273,14 @@ def choose(opts: list[Option]) -> Option | None:
 
 
 def recover(ro, part: str, day, now: int, reserved: dict, live: list, eta_days=stand_in_eta_days,
-            booked_runs: set | None = None) -> dict:
-    """The whole pipeline for one stuck car. Returns ranked options and the pick."""
+            booked_runs: set | None = None, keep=None) -> dict:
+    """The whole pipeline for one stuck car. Returns ranked options and the pick.
+    keep: optional filter, to re-price just one option (an approval) instead of all of them."""
     baseline = solve(live, BAYS, TECHS, now=now, time_limit=OPTION_TIME_LIMIT)
     baseline_late = {jid for jid, a in baseline["assignments"].items()
                      if a["end"] > next(j.promised for j in live if j.id == jid)}
     all_opts = generate_options(ro, part, day, now, reserved, live, eta_days, booked_runs)
-    opts = prune_dominated(all_opts)
+    opts = [o for o in all_opts if keep(o)] if keep else prune_dominated(all_opts)
     for o in opts:
         o.result = evaluate(o, ro, live, now, baseline_late)
     best = choose(opts)

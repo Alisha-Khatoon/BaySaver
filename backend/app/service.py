@@ -157,7 +157,7 @@ class Shop:
     def _reprice(self, ro: str, d):
         """The shop may have changed since the decision was proposed: price it again on
         today's state and find the same option (same kind, part and source)."""
-        find_options(self.s, ro, pending_ok=True)
+        find_options(self.s, ro, pending_ok=True, only_key=d.option["key"])   # just that one: fast
         return next((o for k, o in self.s.last_options[ro].items()
                      if not k.startswith("_") and option_key(o) == d.option["key"] and o.result["ok"]), None)
 

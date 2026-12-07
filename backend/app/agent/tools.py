@@ -34,7 +34,7 @@ def check_part(s: Session, part: str) -> dict:
     return {"part": part, "stock": stock, "our_shelf_promised_to": promised_to, "open_orders": orders}
 
 
-def find_options(s: Session, ro: str, pending_ok: bool = False) -> dict:
+def find_options(s: Session, ro: str, pending_ok: bool = False, only_key: str | None = None) -> dict:
     """pending_ok: also re-price a car already decided but not applied yet
     (waiting for the customer or an advisor). The agent itself never uses it."""
     stuck = {c["ro"]: c["part"] for c in s.stuck()}
@@ -43,7 +43,8 @@ def find_options(s: Session, ro: str, pending_ok: bool = False) -> dict:
         return {"error": f"{ro} isn't stuck (or already decided)"}
     eta, _ = get_models()
     r = recover(s.day.ros[ro], part, s.day, s.now, s.reserved, s.jobs,
-                eta_days=eta_fn(eta, s.dow), booked_runs=s.booked_runs)
+                eta_days=eta_fn(eta, s.dow), booked_runs=s.booked_runs,
+                keep=(lambda o: option_key(o) == only_key) if only_key else None)
     s.last_options[ro] = {o.id: o for o in r["options"]}
     s.last_options[ro]["_best"] = r["best"]
     s.last_options[ro]["_version"] = s.version          # the shop state these options were priced on
