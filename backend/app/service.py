@@ -19,7 +19,7 @@ from .agent.state import Session
 from .agent.tools import _summary as summarize_option
 from .agent.tools import check_upcoming_bookings, find_options, finalize, option_key
 from .config import DEALER_NAME, clock
-from .data.catalog import BAYS, JOBS, TECHS
+from .data.catalog import BAYS, JOBS, STORES, TECHS
 from .ml import get_models
 
 TECH_NAME = {t["id"]: t["name"] for t in TECHS}
@@ -80,8 +80,21 @@ class Shop:
                     {"ro": r, "customer": ros[r].customer, "job": JOBS[ros[r].job]["name"],
                      "arrives": clock(ros[r].arrival), "revenue": ros[r].revenue} for r in walk["waiting"]]},
                 "approval": s.approval, "sms_live": sms.enabled(),
+                "parts_runs": self._runs(),
                 "agent_running": any(not r["done"] for r in self.runs.values()),
             }
+
+    def _runs(self) -> list:
+        """Courier runs booked today and the parts each one carries."""
+        name = {st["id"]: st["name"] for st in STORES}
+        runs = {}
+        for store, run in sorted(self.s.booked_runs, key=lambda x: x[1]):
+            runs[(store, run)] = {"store": name[store], "leaves": clock(run), "parts": []}
+        for store, part in self.s.taken:
+            key = next((k for k in runs if k[0] == store), None)
+            if key:
+                runs[key]["parts"].append(part)
+        return list(runs.values())
 
     # --- looking ---------------------------------------------------------------------
     def bookings(self) -> dict:

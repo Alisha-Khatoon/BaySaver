@@ -5,6 +5,7 @@ Interactive docs:              http://localhost:8000/docs
 """
 from __future__ import annotations
 
+import json
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -88,6 +89,15 @@ def options(ro: str):
 @app.get("/api/models")
 def models():
     return shop.models()
+
+
+@app.get("/api/results")
+def results():
+    """The 40-day simulation (pre-computed by app/sim/simulator.py)."""
+    f = Path(__file__).resolve().parents[1] / "sim_results.json"
+    if not f.exists():
+        raise HTTPException(404, "run python -m app.sim.simulator first")
+    return json.loads(f.read_text())
 
 
 @app.post("/api/agent/run")
