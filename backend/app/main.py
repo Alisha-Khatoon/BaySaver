@@ -6,11 +6,13 @@ Interactive docs:              http://localhost:8000/docs
 from __future__ import annotations
 
 import json
+import re
 import threading
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,13 +21,37 @@ from pydantic import BaseModel, Field
 from .ml import get_models
 from .service import Shop
 
-shop: Shop | None = None
+# Every visitor gets a private demo day, so two people (or two judges) clicking at the same
+# time never see each other's runs. The browser sends a random id in X-Visitor; requests
+# without one (tests, curl) share the "default" shop. Old shops are dropped beyond MAX_SHOPS.
+MAX_SHOPS = 8
+_shops: "OrderedDict[str, Shop]" = OrderedDict()
+_shops_lock = threading.Lock()
+
+
+def get_shop(x_visitor: str | None = Header(default=None)) -> Shop:
+    key = x_visitor if x_visitor and re.fullmatch(r"[A-Za-z0-9_-]{6,40}", x_visitor) else "default"
+    with _shops_lock:
+        shop = _shops.get(key)
+        if shop is not None:
+            _shops.move_to_end(key)
+            return shop
+    shop = Shop()                                   # builds the morning plan: outside the lock
+    with _shops_lock:
+        shop = _shops.setdefault(key, shop)
+        _shops.move_to_end(key)
+        while len(_shops) > MAX_SHOPS:
+            old = next(k for k in _shops if k != key)
+            if any(not r["done"] for r in _shops[old].runs.values()) and len(_shops) <= MAX_SHOPS + 2:
+                break                               # don't drop a shop mid-run unless badly over
+            _shops.pop(old)
+    return shop
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global shop
-    shop = Shop()
+    _shops.clear()
+    _shops["default"] = Shop()
     threading.Thread(target=get_models, daemon=True).start()   # train ML once, off the request path
     yield
 
@@ -64,22 +90,22 @@ def health():
 
 
 @app.get("/api/state")
-def state():
+def state(shop: Shop = Depends(get_shop)):
     return shop.snapshot()
 
 
 @app.post("/api/reset")
-def reset():
+def reset(shop: Shop = Depends(get_shop)):
     return _guard(shop.reset)
 
 
 @app.get("/api/bookings")
-def bookings():
+def bookings(shop: Shop = Depends(get_shop)):
     return shop.bookings()
 
 
 @app.get("/api/options/{ro}")
-def options(ro: str):
+def options(ro: str, shop: Shop = Depends(get_shop)):
     out = shop.options(ro)
     if "error" in out:
         raise HTTPException(409, out["error"])
@@ -87,7 +113,7 @@ def options(ro: str):
 
 
 @app.get("/api/models")
-def models():
+def models(shop: Shop = Depends(get_shop)):
     return shop.models()
 
 
@@ -101,34 +127,34 @@ def results():
 
 
 @app.post("/api/agent/run")
-def start_run(body: RunIn = RunIn()):
+def start_run(body: RunIn = RunIn(), shop: Shop = Depends(get_shop)):
     return {"run_id": _guard(shop.start_run, body.mode)}
 
 
 @app.get("/api/agent/run/{run_id}")
-def run_status(run_id: str, since: int = 0):
+def run_status(run_id: str, since: int = 0, shop: Shop = Depends(get_shop)):
     """Poll every ~1 s with since=<next from the last answer> to stream the notebook."""
     return _guard(shop.run_status, run_id, since)
 
 
 @app.post("/api/customer/{ro}/reply")
-def customer_reply(ro: str, body: ReplyIn):
+def customer_reply(ro: str, body: ReplyIn, shop: Shop = Depends(get_shop)):
     return _guard(shop.customer_reply, ro, body.choice)
 
 
 @app.post("/api/advisor/approve-all")
-def approve_all():
+def approve_all(shop: Shop = Depends(get_shop)):
     return _guard(shop.approve_all)
 
 
 @app.get("/api/audit")
-def audit():
+def audit(shop: Shop = Depends(get_shop)):
     """Append-only trail of who did what (agent, advisor, customer, system). No phone numbers."""
     return shop.audit()
 
 
 @app.post("/api/advisor/{ro}/decide")
-def advisor_decide(ro: str, body: DecideIn):
+def advisor_decide(ro: str, body: DecideIn, shop: Shop = Depends(get_shop)):
     return _guard(shop.advisor_decide, ro, body.approve)
 
 
