@@ -163,7 +163,7 @@ def check_upcoming_bookings(s: Session) -> dict:
     checks = check_bookings(s.day.bookings, eta, likely, s.day.inventory, s.reserved, s.dow)
     return {"at_risk": [{k: c[k] for k in ("booking", "customer", "vehicle", "when", "readiness", "actions")}
                         for c in checks if c["at_risk"]],
-            "secured": [{"booking": c["booking"], "actions": c["actions"]} for c in checks
+            "secured": [{k: c[k] for k in ("booking", "customer", "vehicle", "when", "actions")} for c in checks
                         if not c["at_risk"] and c["actions"]]}
 
 

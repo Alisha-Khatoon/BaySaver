@@ -16,11 +16,11 @@ def api():
         yield c
 
 
-def wait(api, run_id, timeout=60):
+def wait(api, run_id, timeout=60, headers=None):
     since, steps = 0, []
     t0 = time.time()
     while time.time() - t0 < timeout:
-        r = api.get(f"/api/agent/run/{run_id}", params={"since": since}).json()
+        r = api.get(f"/api/agent/run/{run_id}", params={"since": since}, headers=headers).json()
         steps += r["steps"]                              # the dashboard appends new steps like this
         since = r["next"]
         if r["done"]:
@@ -93,7 +93,8 @@ def test_what_if_options_bookings_and_model_report(api):
 def test_advisor_approves_an_override(api):
     """The agent preferred a non-engine option: nothing moves until an advisor says yes."""
     from app.agent.tools import commit_option, find_options
-    from app.main import shop
+    from app.main import _shops
+    shop = _shops["default"]
     api.post("/api/reset")
     with shop.lock:
         found = find_options(shop.s, "RO-1043")
@@ -116,7 +117,8 @@ def test_sam_says_yes_and_his_car_is_booked_for_tomorrow(api):
 def test_one_tap_approval_mode(api):
     """The deck's promise: the agent proposes, an advisor approves each fix with one tap."""
     from app.agent.state import Session
-    from app.main import shop
+    from app.main import _shops
+    shop = _shops["default"]
     with shop.lock:
         shop.s = Session.demo(approval="every_change")
         shop.runs = {}
@@ -134,3 +136,13 @@ def test_one_tap_approval_mode(api):
     assert {"system", "agent", "advisor"} <= actors
     assert not any("555" in str(e) for e in log)                    # no phone numbers in the audit trail
     api.post("/api/reset")
+
+
+def test_each_visitor_has_a_private_demo_day(api):
+    """Two people clicking at once must never see each other's runs."""
+    a, b = {"X-Visitor": "visitor-aaa"}, {"X-Visitor": "visitor-bbb"}
+    api.post("/api/reset", headers=a)
+    api.post("/api/reset", headers=b)
+    wait(api, api.post("/api/agent/run", json={"mode": "fast"}, headers=a).json()["run_id"], headers=a)
+    assert api.get("/api/state", headers=a).json()["decisions"]           # A ran the agent
+    assert not api.get("/api/state", headers=b).json()["decisions"]       # B's day is untouched
