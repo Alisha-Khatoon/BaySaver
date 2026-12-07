@@ -34,7 +34,8 @@ export default function App() {
   const [models, setModels] = useState(null);
   const [results, setResults] = useState(null);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(null);   // {ro?, label} while a click is being processed
+  const [pending, setPending] = useState(null);
+  const [intro, setIntro] = useState(true);       // the "what is this" banner, until the first run   // {ro?, label} while a click is being processed
   const timer = useRef(null);
   const names = useRef({});
 
@@ -69,6 +70,7 @@ export default function App() {
   const startRun = guard(async (mode) => {
     const { run_id } = await api.startRun(mode);
     setBase(live);
+    setIntro(false);
     setSteps([]);
     setCursor(-1);
     setPlaying(true);
@@ -150,7 +152,7 @@ export default function App() {
     return m;
   }, [watching, steps, cursor, live, optionsByRo]);
 
-  if (!live) return <div className="loading">{error || "Opening the service drive…"}</div>;
+  if (!live) return <div className="loading">{error || "Setting up your own demo day (10–30 seconds the first time)…"}</div>;
 
   const shown = watching && base ? base : live;
   const cur = watching ? log[cursor] : null;
@@ -167,9 +169,9 @@ export default function App() {
         <div className="brand"><span className="logo">B</span><div><b>BaySaver</b><small>{live.dealer} · service drive</small></div></div>
         <nav>{TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}><span>{TAB_ICON[t]}</span>{t}{t === "Results" && <em>−83% idle</em>}</button>)}</nav>
         <div className="top-right">
-          <span className={`pill ${live.sms_live ? "good" : ""}`}>{live.sms_live ? "Live SMS" : "SMS on screen"}</span>
-          <span className="pill">{live.approval === "every_change" ? "You approve every change" : "Auto for small changes"}</span>
-          <span className="clock">{live.now_label}</span>
+          <span className={`pill ${live.sms_live ? "good" : ""}`} title="Where customer messages go">{live.sms_live ? "Messages: live to phone" : "Messages: on screen"}</span>
+          <span className="pill" title="Who has the last word on a fix">{live.approval === "every_change" ? "You approve fixes" : "Small fixes automatic"}</span>
+          <span className="clock" title="A simulated demo day, not your clock"><small>Demo day</small>{live.now_label}</span>
         </div>
       </header>
       {error && <div className="error-bar" onClick={() => setError("")}>{error} <span>✕</span></div>}
@@ -177,11 +179,27 @@ export default function App() {
       {tab === "Shop floor" && (
         <main className="stage">
           <div className="stage-left">
+            {intro && !run && (
+              <div className="intro">
+                <div className="intro-text">
+                  <b>It's 9:05 AM at a car dealership's service centre.</b> 4 cars (red) can't be repaired:
+                  a part is missing, wrong or backordered. Normally an advisor spends ~45 minutes on calls
+                  while the repair bay sits empty. <b>Watch BaySaver's AI agent fix the day.</b>
+                </div>
+                <ol className="intro-steps">
+                  <li><b>Run agent</b><span>it checks stock and compares fixes</span></li>
+                  <li><b>Approve</b><span>you have the last word</span></li>
+                  <li><b>Reply as the customer</b><span>on the phone that pops up</span></li>
+                </ol>
+                <button className="intro-x" onClick={() => setIntro(false)} title="Hide">✕</button>
+              </div>
+            )}
             <div className="floor-wrap">
               <Floor state={shown} decisionsByRo={decisionsByRo} focus={focus} name={name}
                      pending={pending} onApprove={approve} onOpenPhone={setPhoneRo} />
               {cur?.card?.type === "stock" && <StockCard card={cur.card} name={name} />}
               {cur?.card?.type === "options" && <OptionsCard card={cur.card} />}
+              <Legend />
               {phoneItem && !watching && (
                 <Phone item={{ ...phoneItem, customer: phoneCustomer }} busy={!!pending} onReply={reply} onClose={() => setPhoneRo(null)} />
               )}
@@ -228,4 +246,13 @@ function finalCaption(s) {
   if (ask) return `${ask} fix${ask > 1 ? "es" : ""} ready. Tap Approve on a car, or Approve all.`;
   if (k.awaiting_customer) return `Fixes applied. ${k.awaiting_customer} customer(s) asked by text; walk-ins fill the freed gaps.`;
   return `All cars moving. ${k.walk_ins_fitted} walk-ins fitted (+$${k.walk_in_revenue}). Nobody else made late.`;
+}
+
+// Colour key for the floor, so nobody has to guess.
+function Legend() {
+  const items = [["stuck", "Stuck: no part"], ["proposed", "Fix proposed: needs your approval"], ["fixed", "Fixed"],
+    ["ask", "Waiting for the customer's reply"], ["walk", "Walk-in fitted into a freed slot"], ["work", "Normal job"]];
+  return (
+    <div className="legend">{items.map(([k, l]) => <span key={k}><i className={`sw ${k}`} />{l}</span>)}</div>
+  );
 }
