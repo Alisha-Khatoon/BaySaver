@@ -36,3 +36,11 @@ def no_real_messages():
     yield
     for k, v in saved.items():
         setattr(config, k, v)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def no_warm_up():
+    """The startup warm-up plays a whole demo day: tests don't need it."""
+    from app import config
+    config.WARM_UP = False
+    yield

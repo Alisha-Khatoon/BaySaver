@@ -13,6 +13,7 @@ transfer would pay for its own courier even when they share one van.
 from __future__ import annotations
 
 import copy
+import threading
 from dataclasses import dataclass, field
 
 import time
@@ -25,6 +26,8 @@ from ..engine.options import Option
 
 
 APPROVAL_DEFAULT = ADVISOR_APPROVAL          # tests switch this; the API reads config
+_DEMO: dict = {}                             # finished demo mornings, copied per visitor
+_DEMO_LOCK = threading.Lock()
 
 
 @dataclass
@@ -63,7 +66,16 @@ class Session:
 
     @classmethod
     def demo(cls, now: int = DEMO_NOW, approval: str | None = None) -> "Session":
-        """The demo morning: planned at 7:00, now it's 9:05 and Sarah's pads are missing."""
+        """The demo morning: planned at 7:00, now it's 9:05 and Sarah's pads are missing.
+        Built once, then copied: a new visitor's day is ready instantly."""
+        key = (now, approval or APPROVAL_DEFAULT)
+        with _DEMO_LOCK:
+            if key not in _DEMO:
+                _DEMO[key] = cls._build_demo(now, approval)
+            return copy.deepcopy(_DEMO[key])
+
+    @classmethod
+    def _build_demo(cls, now: int, approval: str | None) -> "Session":
         day = copy.deepcopy(build_demo_day())
         jobs, held, reserved, morning = morning_plan(day)
         s = cls(day, now, DEMO_DOW, live_jobs(jobs, morning, now), morning, held, reserved)

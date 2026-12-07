@@ -146,3 +146,18 @@ def test_each_visitor_has_a_private_demo_day(api):
     wait(api, api.post("/api/agent/run", json={"mode": "fast"}, headers=a).json()["run_id"], headers=a)
     assert api.get("/api/state", headers=a).json()["decisions"]           # A ran the agent
     assert not api.get("/api/state", headers=b).json()["decisions"]       # B's day is untouched
+
+
+def test_ai_repeating_a_commit_makes_no_duplicate_proposal(api):
+    """The live AI once proposed Sarah twice: 4 cars showed as 7 proposals and Approve all failed."""
+    from app.agent.tools import commit_option, find_options
+    from app.main import _shops
+    shop = _shops["default"]
+    api.post("/api/reset")
+    with shop.lock:
+        shop.s.approval = "every_change"
+        pick = find_options(shop.s, "RO-1043")["engine_pick"]
+        assert commit_option(shop.s, "RO-1043", pick, "")["status"] == "proposed"
+        assert "already has a decision" in commit_option(shop.s, "RO-1043", pick, "")["error"]
+    assert api.get("/api/state").json()["kpis"]["proposed"] == 1
+    assert api.post("/api/advisor/approve-all").json()["results"][0]["status"] == "applied"

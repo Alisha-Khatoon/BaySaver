@@ -62,19 +62,20 @@ class Shop:
             walk = s.walk_ins()
             return {
                 "dealer": DEALER_NAME, "now": s.now, "now_label": clock(s.now), "version": s.version,
+                "active_run": next((rid for rid, r in self.runs.items() if not r["done"]), None),
                 "bays": [{"id": b["id"], "type": b["type"]} for b in BAYS],
                 "techs": [{"id": t["id"], "name": t["name"], "skills": t["skills"],
                            "shift": [clock(t["shift"][0]), clock(t["shift"][1])],
                            "lunch": [clock(t["lunch"][0]), clock(t["lunch"][1])]} for t in TECHS],
                 "board": board, "blocks": s.plan.get("blocks", []),
-                "stuck": stuck, "decisions": [d.__dict__ for d in s.decisions],
+                "stuck": stuck, "decisions": [{**d.__dict__, "customer": ros[d.ro].customer} for d in s.decisions],
                 "kpis": {"cars_on_board": len(board), "late_pickups": sum(b["late"] for b in board),
                          "cars_stuck": len(stuck), "decisions_applied": len(applied),
                          "awaiting_customer": sum(d.status == "awaiting_customer" for d in s.decisions),
                          "awaiting_advisor": sum(d.status == "awaiting_advisor" for d in s.decisions),
                          "courier_runs": len(s.booked_runs),
                          "true_cost_usd": sum(d.option["true_cost_usd"] for d in applied),
-                         "proposed": sum(d.status == "proposed" for d in s.decisions),
+                         "proposed": sum(d.status == "proposed" for d in {x.ro: x for x in s.decisions}.values()),
                          "walk_ins_fitted": len(walk["fitted"]), "walk_in_revenue": walk["revenue"]},
                 "walk_ins": {"fitted": walk["fitted"], "waiting": [
                     {"ro": r, "customer": ros[r].customer, "job": JOBS[ros[r].job]["name"],
@@ -201,7 +202,8 @@ class Shop:
     def approve_all(self) -> dict:
         """Approve every pending proposal, earliest decided first."""
         with self.lock:
-            pending = [d.ro for d in self.s.decisions if d.status == "proposed"]
+            latest = {d.ro: d for d in self.s.decisions}          # one entry per car: its newest decision
+            pending = [ro for ro, d in latest.items() if d.status == "proposed"]
             return {"results": [self.advisor_decide(ro, True) for ro in pending]}
 
     def audit(self) -> list:

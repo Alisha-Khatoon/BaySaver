@@ -71,6 +71,10 @@ def _summary(o) -> dict:
 
 
 def commit_option(s: Session, ro: str, option_id: str, reason: str) -> dict:
+    last = next((d for d in reversed(s.decisions) if d.ro == ro), None)
+    if last is not None and last.status not in ("rejected",):   # the AI repeated itself: no duplicates
+        return {"error": f"{ro} already has a decision ({last.status.replace('_', ' ')}). "
+                         f"Don't commit it again; move on to the next stuck car."}
     opts = s.last_options.get(ro)
     if not opts or option_id not in opts:
         return {"error": f"{option_id} isn't one of the options found for {ro}. Call find_options first."}

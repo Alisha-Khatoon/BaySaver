@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import config
 from .ml import get_models
 from .service import Shop
 
@@ -48,11 +49,33 @@ def get_shop(x_visitor: str | None = Header(default=None)) -> Shop:
     return shop
 
 
+def _warm_up():
+    """Train the ML models, then play the demo once on a private shop: every plan the
+    first visitors need is then already solved (see scheduler.solve's memory)."""
+    import time
+    get_models()
+    if not config.WARM_UP:
+        return
+    t0 = time.time()
+    try:
+        w = Shop()
+        rid = w.start_run("fast")
+        while not w.runs[rid]["done"]:
+            time.sleep(0.5)
+        w.approve_all()
+        for d in list(w.s.decisions):
+            if d.status == "awaiting_customer":
+                w.customer_reply(d.ro, 1)
+        print(f"[warm-up] demo day pre-solved in {time.time() - t0:.0f}s", flush=True)
+    except Exception as e:                                       # never block the server
+        print(f"[warm-up] skipped: {e}", flush=True)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     _shops.clear()
     _shops["default"] = Shop()
-    threading.Thread(target=get_models, daemon=True).start()   # train ML once, off the request path
+    threading.Thread(target=_warm_up, daemon=True).start()     # off the request path
     yield
 
 

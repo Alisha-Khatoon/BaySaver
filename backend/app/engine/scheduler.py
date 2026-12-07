@@ -12,7 +12,11 @@ Two ideas keep it fast as dealerships get bigger:
 """
 from __future__ import annotations
 
+import copy
+import hashlib
+import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 
 from ortools.sat.python import cp_model
@@ -62,9 +66,38 @@ def _express_ok(job: Job) -> bool:
     return job.skill == "maintenance" and job.duration <= EXPRESS_MAX_MINUTES
 
 
+# --- memory of past answers ---------------------------------------------------------------
+# The solver is deterministic (fixed workers, budget counted in work, not seconds): the same
+# jobs, bays, blocks and time give the same plan. Every visitor starts from the same demo
+# morning, so remembering answers makes repeat steps instant with identical results.
+_CACHE: "OrderedDict[str, dict]" = OrderedDict()
+_CACHE_MAX = 3000
+_cache_lock = threading.Lock()
+cache_stats = {"hits": 0, "misses": 0}
+
+
 def solve(jobs: list[Job], bays: list[dict], techs: list[dict], now: int,
           blocks: list[Block] | None = None, time_limit: float = SOLVER_TIME_LIMIT_S,
           policy: str = SCHEDULER_POLICY) -> dict:
+    key = hashlib.sha1(repr((jobs, bays, techs, now, blocks or [], time_limit, policy)).encode()).hexdigest()
+    with _cache_lock:
+        hit = _CACHE.get(key)
+        if hit is not None:
+            _CACHE.move_to_end(key)
+            cache_stats["hits"] += 1
+            return copy.deepcopy(hit)
+    out = _solve(jobs, bays, techs, now, blocks, time_limit, policy)
+    with _cache_lock:
+        cache_stats["misses"] += 1
+        _CACHE[key] = copy.deepcopy(out)
+        while len(_CACHE) > _CACHE_MAX:
+            _CACHE.popitem(last=False)
+    return out
+
+
+def _solve(jobs: list[Job], bays: list[dict], techs: list[dict], now: int,
+           blocks: list[Block] | None = None, time_limit: float = SOLVER_TIME_LIMIT_S,
+           policy: str = SCHEDULER_POLICY) -> dict:
     t0 = time.perf_counter()
     m = cp_model.CpModel()
     H = DAY_MINUTES

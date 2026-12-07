@@ -99,6 +99,7 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 # "every_change": the agent proposes, an advisor approves each fix with one tap (the deck's promise).
 # "overrides_only": the engine's own picks apply at once; only overrides need a person.
 ADVISOR_APPROVAL = os.getenv("ADVISOR_APPROVAL", "every_change")
+WARM_UP = os.getenv("WARM_UP", "1") == "1"   # at startup, pre-solve the demo day so visitors don't wait
 
 
 def clock(minutes: float) -> str:
