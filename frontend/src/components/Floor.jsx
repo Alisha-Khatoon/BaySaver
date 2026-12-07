@@ -2,7 +2,7 @@ import { LIFTS, EXPRESS, bayView, decisionLook } from "../lib/story.js";
 
 // The shop seen from above: 8 lifts, the express lane, the parking lot and the parts van.
 // `focus` is what the agent is working on right now: everything else dims.
-export default function Floor({ state, decisionsByRo, focus, name, onApprove, onOpenPhone }) {
+export default function Floor({ state, decisionsByRo, focus, name, pending, onApprove, onOpenPhone }) {
   const stuckSet = new Set(state.stuck.map((c) => c.ro));
   const onBays = new Set();
   const tiles = (ids) =>
@@ -25,7 +25,7 @@ export default function Floor({ state, decisionsByRo, focus, name, onApprove, on
 
   const dim = (ro) => focus.any && !(ro && focus.set.has(ro));
   const tile = (v) => (
-    <div key={v.id || v.ro} className={`tile ${v.tone} ${dim(v.ro) ? "dim" : ""} ${v.ro && focus.set.has(v.ro) ? "lit" : ""}`}>
+    <div key={v.id || v.ro} className={`tile ${v.tone} ${v.ro && pending?.ro === v.ro ? "lit" : ""} ${dim(v.ro) ? "dim" : ""} ${v.ro && focus.set.has(v.ro) ? "lit" : ""}`}>
       {v.id && <span className="bay-id">{v.id}</span>}
       {v.empty ? (
         <div className="free">Free</div>
@@ -36,7 +36,9 @@ export default function Floor({ state, decisionsByRo, focus, name, onApprove, on
           <div className="job">{v.job}</div>
           <div className="note">{v.note}</div>
           <span className="badge">{v.badge}</span>
-          {v.approvable && <button className="mini" onClick={() => onApprove(v.ro)}>Approve</button>}
+          {v.approvable && (pending?.ro === v.ro
+            ? <span className="mini working"><i className="spin" /> Approving…</span>
+            : <button className="mini" disabled={!!pending} onClick={() => onApprove(v.ro)}>Approve</button>)}
           {v.replyable && <button className="mini ghost" onClick={() => onOpenPhone(v.ro)}>See message</button>}
         </>
       )}

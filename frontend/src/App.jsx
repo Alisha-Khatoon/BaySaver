@@ -9,8 +9,11 @@ import Decisions from "./components/Decisions.jsx";
 import Bookings from "./components/Bookings.jsx";
 import Results from "./components/Results.jsx";
 
-const STEP_MS = 2600;   // how long each agent step stays in the spotlight
+// How long each agent step stays in the spotlight: cards need time to read.
+const dwell = (step) => (step?.tool === "find_options" ? 5200 : step?.tool === "check_part" ? 4000
+  : step?.tool === "commit_option" ? 3800 : 3000);
 const TABS = ["Shop floor", "Schedule", "Bookings", "Results"];
+const TAB_ICON = { "Shop floor": "🛠", Schedule: "🗓", Bookings: "📋", Results: "📊" };
 
 // Data flow:
 //   /api/state                  -> `live`: the real shop right now
@@ -31,6 +34,7 @@ export default function App() {
   const [models, setModels] = useState(null);
   const [results, setResults] = useState(null);
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(null);   // {ro?, label} while a click is being processed
   const timer = useRef(null);
   const names = useRef({});
 
@@ -53,9 +57,9 @@ export default function App() {
   // Playback: move the spotlight one step forward every STEP_MS while playing.
   useEffect(() => {
     if (!playing || cursor >= steps.length - 1) return;
-    const t = setTimeout(() => setCursor((c) => c + 1), cursor < 0 ? 300 : STEP_MS);
+    const t = setTimeout(() => setCursor((c) => c + 1), cursor < 0 ? 300 : dwell(steps[cursor]));
     return () => clearTimeout(t);
-  }, [playing, cursor, steps.length]);
+  }, [playing, cursor, steps.length]); // eslint-disable-line
 
   const guard = (fn) => async (...args) => {
     setError("");
@@ -101,10 +105,19 @@ export default function App() {
     const ask = s.decisions.find((d) => d.status === "awaiting_customer" && d.message && d.ro !== skip);
     setPhoneRo(ask ? ask.ro : null);
   };
-  const approve = guard(async (ro) => { await api.decide(ro, true); const s = await api.state(); setLive(s); openFirstAsk(s); });
-  const approveAll = guard(async () => { await api.approveAll(); const s = await api.state(); setLive(s); openFirstAsk(s); });
-  const reply = guard(async (ro, choice) => { await api.reply(ro, choice); const s = await api.state(); setLive(s); openFirstAsk(s, ro); });
-  const decide = guard(async (ro, ok) => { await api.decide(ro, ok); await refresh(); });
+  // Every button that changes the shop goes through `act`: one request at a time, a visible
+  // "working" state, and clicks during it are ignored (a second click used to fail with 409).
+  const act = (label, fn) => async (...args) => {
+    if (pending) return;
+    setPending({ ro: typeof args[0] === "string" ? args[0] : null, label });
+    setError("");
+    try { await fn(...args); } catch (e) { setError(e.message === "Failed to fetch" ? "The server didn't answer in time. Wait a few seconds; the page refreshes itself." : e.message); await refresh(); }
+    finally { setPending(null); }
+  };
+  const approve = act("Approving and re-planning the day…", async (ro) => { await api.decide(ro, true); const s = await api.state(); setLive(s); openFirstAsk(s); });
+  const approveAll = act("Approving all and re-planning the day…", async () => { await api.approveAll(); const s = await api.state(); setLive(s); openFirstAsk(s); });
+  const reply = act("Customer answered: re-planning…", async (ro, choice) => { await api.reply(ro, choice); const s = await api.state(); setLive(s); openFirstAsk(s, ro); });
+  const decide = act("Saving the decision…", async (ro, ok) => { await api.decide(ro, ok); await refresh(); });
 
   // ---- what the screen shows -----------------------------------------------------------
   const watching = !!run && (!run.done || cursor < steps.length - 1);
@@ -127,6 +140,10 @@ export default function App() {
           m[s.args.ro] = { ro: s.args.ro, status: s.result.status, option };
         }
       });
+      // If a car was already approved during playback, show what really happened to it.
+      for (const d of live?.decisions || []) {
+        if (m[d.ro] && d.status !== "proposed" && d.status !== "awaiting_advisor") m[d.ro] = d;
+      }
     } else if (live) {
       for (const d of live.decisions) m[d.ro] = d;
     }
@@ -148,7 +165,7 @@ export default function App() {
     <div className="app">
       <header className="top">
         <div className="brand"><span className="logo">B</span><div><b>BaySaver</b><small>{live.dealer} · service drive</small></div></div>
-        <nav>{TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav>
+        <nav>{TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}><span>{TAB_ICON[t]}</span>{t}{t === "Results" && <em>−83% idle</em>}</button>)}</nav>
         <div className="top-right">
           <span className={`pill ${live.sms_live ? "good" : ""}`}>{live.sms_live ? "Live SMS" : "SMS on screen"}</span>
           <span className="pill">{live.approval === "every_change" ? "You approve every change" : "Auto for small changes"}</span>
@@ -162,17 +179,21 @@ export default function App() {
           <div className="stage-left">
             <div className="floor-wrap">
               <Floor state={shown} decisionsByRo={decisionsByRo} focus={focus} name={name}
-                     onApprove={approve} onOpenPhone={setPhoneRo} />
+                     pending={pending} onApprove={approve} onOpenPhone={setPhoneRo} />
               {cur?.card?.type === "stock" && <StockCard card={cur.card} name={name} />}
               {cur?.card?.type === "options" && <OptionsCard card={cur.card} />}
               {phoneItem && !watching && (
-                <Phone item={{ ...phoneItem, customer: phoneCustomer }} onReply={reply} onClose={() => setPhoneRo(null)} />
+                <Phone item={{ ...phoneItem, customer: phoneCustomer }} busy={!!pending} onReply={reply} onClose={() => setPhoneRo(null)} />
               )}
             </div>
-            {log.length > 0 && (
+            {(log.length > 0 || pending) && (
               <div className="caption">
                 <span className="step-no">{watching ? `STEP ${cursor + 1} OF ${steps.length}${run.done ? "" : "+"}` : "DONE"}</span>
-                <span className="cap-text">{watching ? cur?.caption || "Starting…" : finalCaption(live)}</span>
+                <span className="cap-text">
+                  {pending ? <><i className="spin" /> {pending.label}</>
+                    : watching ? cur?.caption || "Starting…" : finalCaption(live)}
+                  {watching && !run.done && cursor >= steps.length - 1 && <span className="thinking"> · agent is working on the next step<b>.</b><b>.</b><b>.</b></span>}
+                </span>
                 <span className="cap-btns">
                   <button onClick={() => { setPlaying(false); setCursor((c) => Math.max(0, c - 1)); }} title="Back">‹</button>
                   <button onClick={() => setPlaying((p) => !p)} title={playing ? "Pause" : "Play"}>{playing ? "❚❚" : "▶"}</button>
@@ -183,7 +204,7 @@ export default function App() {
             )}
           </div>
           <AgentPanel state={watching && base ? { ...base, decisions: Object.values(decisionsByRo) } : live}
-                      log={log} cursor={watching ? cursor : log.length} run={run} busy={watching}
+                      log={log} cursor={watching ? cursor : log.length} run={run} busy={watching} pending={pending}
                       onRun={startRun} onReset={reset} onApproveAll={approveAll}
                       onJump={(i) => { setPlaying(false); setCursor(i); }} />
         </main>
