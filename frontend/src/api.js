@@ -19,5 +19,8 @@ export const api = {
   startRun: (mode) => call("POST", "/api/agent/run", { mode }),
   runStatus: (id, since) => call("GET", `/api/agent/run/${id}?since=${since}`),
   reply: (ro, choice) => call("POST", `/api/customer/${ro}/reply`, { choice }),
+  approveAll: () => call("POST", "/api/advisor/approve-all"),
+  results: () => call("GET", "/api/results"),
+  audit: () => call("GET", "/api/audit"),
   decide: (ro, approve) => call("POST", `/api/advisor/${ro}/decide`, { approve }),
 };
