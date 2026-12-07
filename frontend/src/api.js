@@ -1,8 +1,20 @@
 // Every call the dashboard makes to the backend (see docs/API.md).
+
+// A random id per browser tab, so each visitor gets a private demo day on the server.
+const VISITOR = (() => {
+  const fresh = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  try {
+    const old = sessionStorage.getItem("baysaver-visitor");
+    if (old) return old;
+    sessionStorage.setItem("baysaver-visitor", fresh);
+  } catch { /* storage blocked: an id for this page load is fine */ }
+  return fresh;
+})();
+
 async function call(method, path, body) {
   const res = await fetch(path, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: { "X-Visitor": VISITOR, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));

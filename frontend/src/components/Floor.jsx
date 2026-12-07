@@ -31,7 +31,7 @@ export default function Floor({ state, decisionsByRo, focus, name, pending, onAp
         <div className="free">Free</div>
       ) : (
         <>
-          <div className="car-shape" />
+          <div className="car-ico">🚗</div>
           <div className="who">{v.label}</div>
           <div className="job">{v.job}</div>
           <div className="note">{v.note}</div>
@@ -47,25 +47,25 @@ export default function Floor({ state, decisionsByRo, focus, name, pending, onAp
 
   return (
     <div className={`floor ${focus.any ? "focusing" : ""}`}>
-      <div className="floor-label">Service bays · lifts</div>
+      <div className="floor-label">Repair bays (B1–B8 have lifts) · what each bay is doing now</div>
       <div className="lifts">{lifts.map(tile)}</div>
       <div className="floor-row">
         <div className="zone">
-          <div className="floor-label">Express lane</div>
+          <div className="floor-label">Express lane · quick jobs</div>
           <div className="express">{express.map(tile)}</div>
         </div>
         <div className="zone lot">
-          <div className="floor-label">Parking lot · waiting cars</div>
+          <div className="floor-label">Parking lot · cars not on a bay</div>
           <div className="lot-cars">{lot.length ? lot.map(tile) : <div className="empty-lot">No cars waiting</div>}</div>
         </div>
         <div className="zone side">
-          <div className="floor-label">Front door · walk-ins</div>
+          <div className="floor-label">Walk-in customers (no booking)</div>
           <div className={`walkins ${dim("walkins") ? "dim" : ""}`}>
-            {state.walk_ins.waiting.length > 0 && <div className="wi-count">{state.walk_ins.waiting.length} waiting</div>}
+            {state.walk_ins.waiting.length > 0 && <div className="wi-count">{state.walk_ins.waiting.length} waiting for a free slot</div>}
             {state.walk_ins.fitted.length > 0 && <div className="wi-fit">{state.walk_ins.fitted.length} fitted into gaps</div>}
             {!state.walk_ins.waiting.length && !state.walk_ins.fitted.length && <div className="muted">None yet</div>}
           </div>
-          <div className="floor-label">Parts van</div>
+          <div className="floor-label">Parts van · courier from our other stores</div>
           <div className={`van ${state.parts_runs.length ? "on" : ""}`}>
             {state.parts_runs.length ? state.parts_runs.map((r) => (
               <div key={r.store + r.leaves}>🚐 {r.store} · leaves {r.leaves}<div className="muted">{r.parts.join(", ")}</div></div>

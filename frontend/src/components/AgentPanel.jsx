@@ -24,7 +24,7 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
       </div>
       <div className="agent-btns">
         <button disabled={off || !state.stuck.length} onClick={() => onRun("auto")}>▶ Run agent</button>
-        <button className="ghost" disabled={off || !state.stuck.length} onClick={() => onRun("fast")} title="Rule-based playbook, no AI call">Fast mode</button>
+        <button className="ghost" disabled={off || !state.stuck.length} onClick={() => onRun("fast")} title="Same tools, driven by fixed rules instead of the AI (a backup if the AI service is down)">Run without AI</button>
         <button className="ghost" disabled={off} onClick={onReset}>Reset day</button>
       </div>
       {proposed > 0 && !busy && (
@@ -42,17 +42,17 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
         <div className="today-title">Today so far</div>
         <div className="kpis">
           <Kpi v={stuckNow} l="cars stuck" tone={stuckNow ? "bad" : "good"} />
-          <Kpi v={k.late_pickups} l="others made late" tone={k.late_pickups ? "bad" : "good"} />
+          <Kpi v={k.late_pickups} l="other customers delayed" tone={k.late_pickups ? "bad" : "good"} />
           <Kpi v={k.decisions_applied} l="fixes applied" />
-          <Kpi v={k.awaiting_customer} l="asked customers" />
+          <Kpi v={k.awaiting_customer} l="customers asked" />
           <Kpi v={money(k.walk_in_revenue)} l={`${k.walk_ins_fitted} walk-ins fitted`} tone={k.walk_in_revenue ? "good" : ""} />
-          <Kpi v={money(k.true_cost_usd)} l="true cost of fixes" />
+          <Kpi v={money(k.true_cost_usd)} l="cost of fixes (incl. delays)" tip="Parts + courier + loaner car + idle bay + a penalty for every broken promise and hour of delay" />
         </div>
       </div>
     </aside>
   );
 }
 
-function Kpi({ v, l, tone = "" }) {
-  return <div className={`kpi ${tone}`}><b>{v}</b><span>{l}</span></div>;
+function Kpi({ v, l, tone = "", tip }) {
+  return <div className={`kpi ${tone}`} title={tip}><b>{v}</b><span>{l}</span></div>;
 }
