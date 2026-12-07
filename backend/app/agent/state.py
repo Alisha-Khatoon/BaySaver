@@ -15,10 +15,16 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field
 
-from ..config import DEMO_DOW, DEMO_NOW, clock
+import time
+
+from ..config import ADVISOR_APPROVAL, DEMO_DOW, DEMO_NOW, clock
 from ..data.generator import build_demo_day
+from ..engine.jobs import allocate
 from ..engine.live import live_jobs, morning_plan
 from ..engine.options import Option
+
+
+APPROVAL_DEFAULT = ADVISOR_APPROVAL          # tests switch this; the API reads config
 
 
 @dataclass
@@ -47,15 +53,28 @@ class Session:
     taken: list = field(default_factory=list)            # (store, part) used by decisions today
     version: int = 0                                     # +1 on every change to the shop
     finished: dict = field(default_factory=dict)         # jobs already done by `now` (kept for the board)
+    approval: str = ADVISOR_APPROVAL                     # every_change | overrides_only
+    audit: list = field(default_factory=list)            # who did what, when (no phone numbers)
+
+    def log(self, actor: str, action: str, ro: str | None = None, **detail) -> None:
+        """Append-only audit trail: agent, advisor, customer and system actions."""
+        self.audit.append({"at": clock(self.now), "t": round(time.time(), 1), "actor": actor,
+                           "action": action, "ro": ro, **detail})
 
     @classmethod
-    def demo(cls, now: int = DEMO_NOW) -> "Session":
+    def demo(cls, now: int = DEMO_NOW, approval: str | None = None) -> "Session":
         """The demo morning: planned at 7:00, now it's 9:05 and Sarah's pads are missing."""
         day = copy.deepcopy(build_demo_day())
         jobs, held, reserved, morning = morning_plan(day)
         s = cls(day, now, DEMO_DOW, live_jobs(jobs, morning, now), morning, held, reserved)
         s.finished = {rid: a for rid, a in morning["assignments"].items() if a["end"] <= now}
         s.disruption["RO-1043"] = "BP-220"         # found at diagnosis: no free pads on the shelf
+        s.approval = approval or APPROVAL_DEFAULT
+        # Same-day requests (walk-ins and call-ins) are optional jobs: the scheduler fits them
+        # into idle gaps only if no promise breaks. They appear on the board at the next re-plan.
+        walk, _, _ = allocate(day, now, include_walk_ins=True)
+        s.jobs += [j for j in walk if day.ros[j.id].walk_in]
+        s.log("system", "stall detected", "RO-1043", part="BP-220")
         return s
 
     # --- what's stuck -----------------------------------------------------------
@@ -81,6 +100,14 @@ class Session:
             return self.disruption[rid]
         h = next((h for h in self.held if h["ro"] == rid), None)
         return self.day.ros[rid].parts[0] if h else None
+
+    def walk_ins(self) -> dict:
+        """Same-day requests: which are fitted today, which are still waiting."""
+        ros = self.day.ros
+        req = [j.id for j in self.jobs if ros[j.id].walk_in]
+        on = [r for r in req if r in self.plan["assignments"]]
+        return {"fitted": on, "waiting": [r for r in req if r not in on],
+                "revenue": sum(ros[r].revenue for r in on)}
 
     def _decided(self, rid: str) -> bool:
         return any(d.ro == rid and d.status != "rejected" for d in self.decisions)

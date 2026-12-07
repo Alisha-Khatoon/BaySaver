@@ -17,7 +17,7 @@ from ..data.catalog import STORES
 from ..engine.options import recover
 from ..ml import eta_fn, get_models
 from ..ml.readiness import check_bookings
-from . import messages
+from . import messages, sms
 from .state import Decision, Session
 
 
@@ -56,9 +56,14 @@ def find_options(s: Session, ro: str, pending_ok: bool = False) -> dict:
             "rule": "keep every promise first, then lowest true cost"}
 
 
+def option_key(o) -> str:
+    """What an option IS (not its wording or price), so it can be found again after re-pricing."""
+    return f"{o.kind}|{o.part}|{o.borrow_from or ''}|{o.courier[0] if o.courier else ''}"
+
+
 def _summary(o) -> dict:
     x = o.result
-    return {"id": o.id, "title": o.title, "valid": x["ok"], "ready": x["ready_label"],
+    return {"id": o.id, "key": option_key(o), "title": o.title, "valid": x["ok"], "ready": x["ready_label"],
             "true_cost_usd": x["true_cost"], "broken_promises": x["broken_promises"],
             "other_customers_made_late": x["knock_on_late"], "customer_consent": x["consent"],
             "note": o.note}
@@ -84,20 +89,47 @@ def commit_option(s: Session, ro: str, option_id: str, reason: str) -> dict:
     summary = _summary(opt)
     if best is None or opt.id != best.id:                    # override: a person must agree
         s.decisions.append(Decision(ro, summary, "awaiting_advisor", opt.result["consent"], reason))
+        s.log("agent", "proposed an override", ro, option=opt.title, reason=reason)
         return {"status": "awaiting_advisor", "why": "differs from the engine's pick; an advisor must approve"}
+    if s.approval == "every_change":                         # one-tap approval by the advisor
+        s.decisions.append(Decision(ro, summary, "proposed", opt.result["consent"], reason))
+        s.log("agent", "proposed", ro, option=opt.title, true_cost=opt.result["true_cost"])
+        return {"status": "proposed", "customer": rob.customer,
+                "why": "waiting for the advisor's one-tap approval"}
+    return finalize(s, ro, opt, reason)
+
+
+def finalize(s: Session, ro: str, opt, reason: str, decision: Decision | None = None,
+             actor: str = "agent") -> dict:
+    """Make an approved choice real: ask the customer if the consent policy says so,
+    otherwise apply it to the shop and text the customer. Used by the agent (no
+    approval needed) and by the advisor's one-tap approve."""
+    rob = s.day.ros[ro]
+    summary = _summary(opt)
+    d = decision or Decision(ro, summary, "", opt.result["consent"], reason)
+    if decision is None:
+        s.decisions.append(d)
+    d.option = summary
+    opts = s.last_options.get(ro, {})
     if opt.result["consent"] == "ask":
-        alt = next((o for o in opts.values() if o is not opt and getattr(o, "result", {}).get("ok")), None)
+        alt = next((o for k, o in opts.items() if not k.startswith("_") and o is not opt and o.result.get("ok")), None)
         facts = {"customer": rob.customer, "vehicle": rob.vehicle, "dealer": DEALER_NAME,
                  "situation": _situation(rob, opt, s.dow),
                  "choices": [_choice(opt, s.dow, recommended=True)]
                             + [_choice(alt, s.dow) if alt else "call me, I'd like to talk to my advisor"]}
         msg = messages.compose("ask", facts)
-        s.decisions.append(Decision(ro, summary, "awaiting_customer", "ask", reason, msg))
+        msg["delivery"] = sms.send(msg["text"])
+        d.status, d.consent, d.message = "awaiting_customer", "ask", msg
+        s.log(actor, "asked the customer", ro, option=opt.title, sms=msg["delivery"]["channel"])
         return {"status": "awaiting_customer", "customer": rob.customer, "vehicle": rob.vehicle,
                 "sms": msg["text"]}
     s.apply(ro, opt)
     msg = messages.for_decision(rob, opt)
-    s.decisions.append(Decision(ro, summary, "applied", opt.result["consent"], reason, msg))
+    if msg:
+        msg["delivery"] = sms.send(msg["text"])
+    d.status, d.message = "applied", msg
+    s.log(actor, "applied", ro, option=opt.title, ready=opt.result["ready_label"],
+          true_cost=opt.result["true_cost"], sms=msg["delivery"]["channel"] if msg else None)
     return {"status": "applied", "customer": rob.customer, "vehicle": rob.vehicle,
             "ready": opt.result["ready_label"], "note": "scheduled, not yet repaired",
             "sms": msg["text"] if msg else None}

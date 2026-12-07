@@ -14,8 +14,10 @@ import threading
 import uuid
 
 from .agent import agent
+from .agent import sms
 from .agent.state import Session
-from .agent.tools import check_upcoming_bookings, find_options
+from .agent.tools import _summary as summarize_option
+from .agent.tools import check_upcoming_bookings, find_options, finalize, option_key
 from .config import DEALER_NAME, clock
 from .data.catalog import BAYS, JOBS, TECHS
 from .ml import get_models
@@ -53,10 +55,11 @@ class Shop:
                               "start": a["start"], "end": a["end"], "start_label": clock(a["start"]),
                               "end_label": clock(a["end"]), "promised_label": clock(ro.promised),
                               "late": a["end"] > ro.promised, "status": status, "waiter": ro.waiter,
-                              "lunch_pause": a.get("lunch_pause", False)})
+                              "lunch_pause": a.get("lunch_pause", False), "walk_in": ro.walk_in})
             board.sort(key=lambda b: (b["bay"], b["start"]))
             stuck = s.stuck()
             applied = [d for d in s.decisions if d.status == "applied"]
+            walk = s.walk_ins()
             return {
                 "dealer": DEALER_NAME, "now": s.now, "now_label": clock(s.now), "version": s.version,
                 "bays": [{"id": b["id"], "type": b["type"]} for b in BAYS],
@@ -70,7 +73,13 @@ class Shop:
                          "awaiting_customer": sum(d.status == "awaiting_customer" for d in s.decisions),
                          "awaiting_advisor": sum(d.status == "awaiting_advisor" for d in s.decisions),
                          "courier_runs": len(s.booked_runs),
-                         "true_cost_usd": sum(d.option["true_cost_usd"] for d in applied)},
+                         "true_cost_usd": sum(d.option["true_cost_usd"] for d in applied),
+                         "proposed": sum(d.status == "proposed" for d in s.decisions),
+                         "walk_ins_fitted": len(walk["fitted"]), "walk_in_revenue": walk["revenue"]},
+                "walk_ins": {"fitted": walk["fitted"], "waiting": [
+                    {"ro": r, "customer": ros[r].customer, "job": JOBS[ros[r].job]["name"],
+                     "arrives": clock(ros[r].arrival), "revenue": ros[r].revenue} for r in walk["waiting"]]},
+                "approval": s.approval, "sms_live": sms.enabled(),
                 "agent_running": any(not r["done"] for r in self.runs.values()),
             }
 
@@ -126,45 +135,62 @@ class Shop:
         return out
 
     # --- people ------------------------------------------------------------------------
-    def _latest(self, ro: str, status: str):
+    def _latest(self, ro: str, *statuses: str):
         d = next((d for d in reversed(self.s.decisions) if d.ro == ro), None)
-        if d is None or d.status != status:
-            raise ValueError(f"{ro} isn't {status.replace('_', ' ')}")
+        if d is None or d.status not in statuses:
+            raise ValueError(f"{ro} isn't {' or '.join(x.replace('_', ' ') for x in statuses)}")
         return d
+
+    def _reprice(self, ro: str, d):
+        """The shop may have changed since the decision was proposed: price it again on
+        today's state and find the same option (same kind, part and source)."""
+        find_options(self.s, ro, pending_ok=True)
+        return next((o for k, o in self.s.last_options[ro].items()
+                     if not k.startswith("_") and option_key(o) == d.option["key"] and o.result["ok"]), None)
 
     def customer_reply(self, ro: str, choice: int) -> dict:
         """The customer answered the SMS. 1 = the recommendation, 2 = talk to an advisor."""
         with self.lock:
             d = self._latest(ro, "awaiting_customer")
+            if choice not in (1, 2):
+                raise ValueError("reply must be 1 or 2")
+            self.s.log("customer", f"replied {choice}", ro)
             if choice == 2:
                 d.status = "advisor_callback"
                 return {"ro": ro, "status": d.status}
-            if choice != 1:
-                raise ValueError("reply must be 1 or 2")
-            fresh = find_options(self.s, ro, pending_ok=True)  # the shop may have changed since the SMS
-            opts = self.s.last_options[ro]
-            best = opts.get("_best")
-            if best is None or best.title != d.option["title"]:
+            opt = self._reprice(ro, d)
+            if opt is None:
                 d.status = "advisor_callback"                 # what we offered no longer stands
                 return {"ro": ro, "status": d.status, "why": "the recommended option changed; advisor will call"}
-            self.s.apply(ro, best)
+            self.s.apply(ro, opt)
             d.status, d.consent = "applied", "customer_approved"
-            d.option = next(o for o in fresh["options"] if o["id"] == best.id)
+            d.option = summarize_option(opt)
+            self.s.log("system", "applied after customer approval", ro, option=opt.title)
             return {"ro": ro, "status": d.status}
 
     def advisor_decide(self, ro: str, approve: bool) -> dict:
-        """An advisor approves or rejects an override the agent proposed."""
+        """One-tap approve (or reject) of a proposal or an override."""
         with self.lock:
-            d = self._latest(ro, "awaiting_advisor")
+            d = self._latest(ro, "proposed", "awaiting_advisor")
             if not approve:
                 d.status = "rejected"                         # the car is stuck again; run the agent
+                self.s.log("advisor", "rejected", ro, option=d.option["title"])
                 return {"ro": ro, "status": d.status}
-            find_options(self.s, ro, pending_ok=True)         # re-price on today's state
-            opt = next((o for k, o in self.s.last_options[ro].items()
-                        if not k.startswith("_") and o.title == d.option["title"] and o.result["ok"]), None)
+            opt = self._reprice(ro, d)
             if opt is None:
                 d.status = "rejected"
+                self.s.log("system", "approval failed: option no longer valid", ro)
                 return {"ro": ro, "status": d.status, "why": "that option is no longer valid"}
-            self.s.apply(ro, opt)
-            d.status = "applied"
-            return {"ro": ro, "status": d.status}
+            self.s.log("advisor", "approved", ro, option=opt.title)
+            out = finalize(self.s, ro, opt, d.reason, decision=d, actor="advisor")
+            return {"ro": ro, "status": out["status"]}
+
+    def approve_all(self) -> dict:
+        """Approve every pending proposal, earliest decided first."""
+        with self.lock:
+            pending = [d.ro for d in self.s.decisions if d.status == "proposed"]
+            return {"results": [self.advisor_decide(ro, True) for ro in pending]}
+
+    def audit(self) -> list:
+        with self.lock:
+            return list(self.s.audit)

@@ -57,6 +57,7 @@ def _guard(fn, *args):
 
 
 @app.get("/api/health")
+@app.head("/api/health", include_in_schema=False)
 def health():
     return {"ok": True}
 
@@ -103,6 +104,17 @@ def run_status(run_id: str, since: int = 0):
 @app.post("/api/customer/{ro}/reply")
 def customer_reply(ro: str, body: ReplyIn):
     return _guard(shop.customer_reply, ro, body.choice)
+
+
+@app.post("/api/advisor/approve-all")
+def approve_all():
+    return _guard(shop.approve_all)
+
+
+@app.get("/api/audit")
+def audit():
+    """Append-only trail of who did what (agent, advisor, customer, system). No phone numbers."""
+    return shop.audit()
 
 
 @app.post("/api/advisor/{ro}/decide")

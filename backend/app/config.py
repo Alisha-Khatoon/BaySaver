@@ -88,7 +88,11 @@ AGENT_MAX_STEPS = 16               # hard cap on tool calls per run (bounded aut
 TWILIO_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
 TWILIO_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM = os.getenv("TWILIO_FROM", "")
-TWILIO_TO_OVERRIDE = os.getenv("TWILIO_TO", "")
+TWILIO_TO_OVERRIDE = os.getenv("TWILIO_TO", "")   # demo phone: every message goes HERE, never to a customer
+TWILIO_CHANNEL = os.getenv("TWILIO_CHANNEL", "sms")   # sms | whatsapp (Sandbox)
+# "every_change": the agent proposes, an advisor approves each fix with one tap (the deck's promise).
+# "overrides_only": the engine's own picks apply at once; only overrides need a person.
+ADVISOR_APPROVAL = os.getenv("ADVISOR_APPROVAL", "every_change")
 
 
 def clock(minutes: float) -> str:

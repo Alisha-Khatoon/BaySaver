@@ -44,7 +44,9 @@ def test_live_run_streams_steps_and_unsticks_every_car(api):
     s = api.get("/api/state").json()
     assert s["kpis"]["cars_stuck"] == 0 and s["kpis"]["late_pickups"] == 0
     assert s["kpis"]["courier_runs"] == 1 and s["kpis"]["awaiting_customer"] == 2   # Grace and Sam
-    assert s["kpis"]["cars_on_board"] == 26                         # 25 + Kevin; finished jobs stay visible
+    k = s["kpis"]
+    assert k["cars_on_board"] == 26 + k["walk_ins_fitted"]          # 25 + Kevin + walk-ins; finished stay visible
+    assert k["walk_ins_fitted"] >= 1 and k["walk_in_revenue"] > 0   # backfill: idle gaps earn
 
 
 def test_second_run_while_one_is_going_is_refused(api):
@@ -108,3 +110,27 @@ def test_sam_says_yes_and_his_car_is_booked_for_tomorrow(api):
     assert api.post("/api/customer/RO-1046/reply", json={"choice": 1}).json()["status"] == "applied"
     s = api.get("/api/state").json()
     assert s["kpis"]["awaiting_customer"] == 1 and s["kpis"]["cars_stuck"] == 0
+
+
+
+def test_one_tap_approval_mode(api):
+    """The deck's promise: the agent proposes, an advisor approves each fix with one tap."""
+    from app.agent.state import Session
+    from app.main import shop
+    with shop.lock:
+        shop.s = Session.demo(approval="every_change")
+        shop.runs = {}
+    wait(api, api.post("/api/agent/run", json={"mode": "fast"}).json()["run_id"])
+    s = api.get("/api/state").json()
+    assert s["kpis"]["proposed"] == 4 and s["kpis"]["decisions_applied"] == 0   # nothing changed yet
+    before = s["board"]
+    results = api.post("/api/advisor/approve-all").json()["results"]
+    assert sorted(r["status"] for r in results) == ["applied", "applied", "awaiting_customer", "awaiting_customer"]
+    after = api.get("/api/state").json()
+    assert after["kpis"]["cars_stuck"] == 0 and after["kpis"]["late_pickups"] == 0
+    assert after["board"] != before
+    log = api.get("/api/audit").json()
+    actors = {e["actor"] for e in log}
+    assert {"system", "agent", "advisor"} <= actors
+    assert not any("555" in str(e) for e in log)                    # no phone numbers in the audit trail
+    api.post("/api/reset")

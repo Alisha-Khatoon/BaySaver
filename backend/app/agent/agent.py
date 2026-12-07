@@ -32,7 +32,8 @@ How to work:
 - Start with list_stuck_cars. Handle cars already on a lift first (they block a bay),
   then safety jobs, then the earliest promise.
 - For each car call find_options, then commit_option with the engine_pick unless you
-  have a strong reason not to (any other choice goes to a human advisor).
+  have a strong reason not to (any other choice goes to a human advisor). A commit may
+  come back "proposed": that's normal, the advisor approves it with one tap. Move on.
 - Decide cars ONE AT A TIME: each commit changes stock and the board, so always call
   find_options again for the next car rather than reusing old results.
 - Give every commit_option a one-sentence reason.
