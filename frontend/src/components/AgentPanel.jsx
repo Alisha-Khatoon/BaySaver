@@ -2,14 +2,19 @@ import { useEffect, useRef } from "react";
 import { money } from "../lib/story.js";
 
 // Right-hand column: run buttons, the live log (current step lit) and today's numbers.
-export default function AgentPanel({ state, log, cursor, run, busy, onRun, onReset, onJump, onApproveAll }) {
+export default function AgentPanel({ state, log, cursor, run, busy, pending, onRun, onReset, onJump, onApproveAll }) {
   const k = state.kpis;
   const box = useRef(null);
   useEffect(() => {
+    // Scroll only the log box (scrollIntoView would also scroll the whole page).
     const el = box.current?.querySelector(".cur");
-    if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (el) box.current.scrollTo({ top: el.offsetTop - box.current.clientHeight / 2, behavior: "smooth" });
   }, [cursor]);
-  const proposed = state.decisions.filter((d) => d.status === "proposed" || d.status === "awaiting_advisor").length;
+  const waiting = state.decisions.filter((d) => d.status === "proposed" || d.status === "awaiting_advisor");
+  const proposed = waiting.length;
+  // A car is "stuck" until a fix is actually approved: stuck list + proposals, each car once.
+  const stuckNow = new Set([...state.stuck.map((c) => c.ro), ...waiting.map((d) => d.ro)]).size;
+  const off = busy || !!pending;
 
   return (
     <aside className="agent">
@@ -18,12 +23,12 @@ export default function AgentPanel({ state, log, cursor, run, busy, onRun, onRes
         <div className="agent-sub">{run ? (run.done ? `Finished · ${run.result?.driver || run.mode}` : "Working…") : "Ready"}</div>
       </div>
       <div className="agent-btns">
-        <button disabled={busy || !state.stuck.length} onClick={() => onRun("auto")}>▶ Run agent</button>
-        <button className="ghost" disabled={busy || !state.stuck.length} onClick={() => onRun("fast")} title="Rule-based playbook, no AI call">Fast mode</button>
-        <button className="ghost" disabled={busy} onClick={onReset}>Reset day</button>
+        <button disabled={off || !state.stuck.length} onClick={() => onRun("auto")}>▶ Run agent</button>
+        <button className="ghost" disabled={off || !state.stuck.length} onClick={() => onRun("fast")} title="Rule-based playbook, no AI call">Fast mode</button>
+        <button className="ghost" disabled={off} onClick={onReset}>Reset day</button>
       </div>
       {proposed > 0 && !busy && (
-        <button className="approve-all" onClick={onApproveAll}>✓ Approve all {proposed} proposals</button>
+        <button className="approve-all" disabled={!!pending} onClick={onApproveAll}>{pending ? pending.label : `✓ Approve all ${proposed} proposals`}</button>
       )}
       <div className="log" ref={box}>
         {log.length === 0 && <div className="muted">Press Run agent. Every step appears here as it happens.</div>}
@@ -36,7 +41,7 @@ export default function AgentPanel({ state, log, cursor, run, busy, onRun, onRes
       <div className="today">
         <div className="today-title">Today so far</div>
         <div className="kpis">
-          <Kpi v={k.cars_stuck + proposed} l="cars stuck" tone={k.cars_stuck + proposed ? "bad" : "good"} />
+          <Kpi v={stuckNow} l="cars stuck" tone={stuckNow ? "bad" : "good"} />
           <Kpi v={k.late_pickups} l="others made late" tone={k.late_pickups ? "bad" : "good"} />
           <Kpi v={k.decisions_applied} l="fixes applied" />
           <Kpi v={k.awaiting_customer} l="asked customers" />

@@ -41,18 +41,18 @@ export function OptionsCard({ card }) {
   );
 }
 
-export function Phone({ item, onReply, onClose }) {
+export function Phone({ item, busy, onReply, onClose }) {
   const m = item.message;
   return (
     <div className="phone-wrap">
       <div className="phone">
-        <div className="phone-top">{item.customer} · {m.delivery?.channel === "simulated" ? "demo screen" : `${m.delivery.channel} ${m.delivery.to}`}</div>
+        <div className="phone-top">{item.customer} · {m.delivery?.channel === "simulated" ? "on-screen demo" : `sent by ${m.delivery.channel} to ${m.delivery.to}`}</div>
         <div className="bubble">{m.text}</div>
         {item.status === "awaiting_customer" ? (
           <div className="phone-actions">
             <span className="muted">Act as the customer:</span>
-            <button onClick={() => onReply(item.ro, 1)}>Reply 1</button>
-            <button className="ghost" onClick={() => onReply(item.ro, 2)}>Reply 2</button>
+            <button disabled={busy} onClick={() => onReply(item.ro, 1)}>{busy ? "Sending…" : "Reply 1"}</button>
+            <button className="ghost" disabled={busy} onClick={() => onReply(item.ro, 2)}>Reply 2</button>
           </div>
         ) : <div className="bubble me">{item.status === "applied" ? "1" : "2"}</div>}
         <button className="close" onClick={onClose}>✕</button>
