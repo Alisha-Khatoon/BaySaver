@@ -15,6 +15,8 @@ export function describe(step, ctx) {
   if (step.kind === "takeover") return { caption: "Playbook continues from exactly where the AI stopped.", kind: "warn" };
   if (step.kind === "finish" || step.kind === "stopped") return { caption: "Agent finished.", kind: "done" };
   if (step.kind !== "tool") return { caption: step.why || "" };
+  if (r.error?.includes("already has a decision"))
+    return { caption: `The AI tried to decide ${first(ctx.name(a.ro))}'s car a second time. Code blocked the duplicate.`, kind: "warn", focus: a.ro };
   if (r.error) return { caption: `Blocked by code: ${r.error}`, kind: "warn", focus: a.ro };
 
   switch (step.tool) {

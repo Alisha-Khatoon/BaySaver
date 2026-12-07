@@ -10,7 +10,8 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
     const el = box.current?.querySelector(".cur");
     if (el) box.current.scrollTo({ top: el.offsetTop - box.current.clientHeight / 2, behavior: "smooth" });
   }, [cursor]);
-  const waiting = state.decisions.filter((d) => d.status === "proposed" || d.status === "awaiting_advisor");
+  const latest = Object.values(Object.fromEntries(state.decisions.map((d) => [d.ro, d])));   // one per car
+  const waiting = latest.filter((d) => d.status === "proposed" || d.status === "awaiting_advisor");
   const proposed = waiting.length;
   // A car is "stuck" until a fix is actually approved: stuck list + proposals, each car once.
   const stuckNow = new Set([...state.stuck.map((c) => c.ro), ...waiting.map((d) => d.ro)]).size;

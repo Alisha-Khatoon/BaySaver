@@ -10,8 +10,8 @@ import Bookings from "./components/Bookings.jsx";
 import Results from "./components/Results.jsx";
 
 // How long each agent step stays in the spotlight: cards need time to read.
-const dwell = (step) => (step?.tool === "find_options" ? 5200 : step?.tool === "check_part" ? 4000
-  : step?.tool === "commit_option" ? 3800 : 3000);
+const dwell = (step) => (step?.tool === "find_options" ? 4600 : step?.tool === "check_part" ? 3400
+  : step?.tool === "commit_option" ? 3200 : 2400);
 const TABS = ["Shop floor", "Schedule", "Bookings", "Results"];
 const TAB_ICON = { "Shop floor": "🛠", Schedule: "🗓", Bookings: "📋", Results: "📊" };
 
@@ -67,9 +67,9 @@ export default function App() {
     try { await fn(...args); } catch (e) { setError(e.message); }
   };
 
-  const startRun = guard(async (mode) => {
-    const { run_id } = await api.startRun(mode);
-    setBase(live);
+  // Follow a run: poll its steps one request at a time and play them back.
+  const watchRun = (run_id, mode, from) => {
+    setBase(from);
     setIntro(false);
     setSteps([]);
     setCursor(-1);
@@ -81,19 +81,46 @@ export default function App() {
     const poll = async () => {
       try {
         const r = await api.runStatus(run_id, since);
-        const from = r.next - r.steps.length;          // place steps by position: no duplicates
-        if (r.steps.length) setSteps((old) => [...old.slice(0, from), ...r.steps]);
+        const at = r.next - r.steps.length;            // place steps by position: no duplicates
+        if (r.steps.length) setSteps((old) => [...old.slice(0, at), ...r.steps]);
         since = r.next;
         if (r.done) {
           setRun({ id: run_id, mode, done: true, result: r.result, error: r.error });
           refresh();
           return;
         }
-        timer.current = setTimeout(poll, 800);          // one request at a time
+        timer.current = setTimeout(poll, 800);
       } catch (e) { setError(e.message); }
     };
     poll();
-  });
+  };
+
+  // Start the agent. The button reacts at once ("Starting…"), extra clicks are ignored,
+  // and if a run is already going (another click, a reload) we simply follow that run.
+  const starting = useRef(false);
+  const startRun = async (mode) => {
+    if (starting.current || pending) return;
+    starting.current = true;
+    setPending({ label: "Starting the agent…" });
+    setIntro(false);
+    setError("");
+    try {
+      const { run_id } = await api.startRun(mode);
+      watchRun(run_id, mode, live);
+    } catch (e) {
+      const s = await api.state().catch(() => null);
+      if (s?.active_run) watchRun(s.active_run, mode, s);
+      else setError(e.message);
+    } finally {
+      starting.current = false;
+      setPending(null);
+    }
+  };
+
+  // Page reloaded (or opened) while this visitor's agent is still running: pick it up.
+  useEffect(() => {
+    if (live?.active_run && !run) watchRun(live.active_run, "auto", live);
+  }, [live?.active_run]); // eslint-disable-line
 
   const reset = guard(async () => {
     clearTimeout(timer.current);
@@ -123,7 +150,7 @@ export default function App() {
 
   // ---- what the screen shows -----------------------------------------------------------
   const watching = !!run && (!run.done || cursor < steps.length - 1);
-  for (const s of [base, live]) for (const c of [...(s?.board || []), ...(s?.stuck || [])]) names.current[c.ro] = c.customer;
+  for (const s of [base, live]) for (const c of [...(s?.board || []), ...(s?.stuck || []), ...(s?.decisions || [])]) if (c.customer) names.current[c.ro] = c.customer;
   const name = (ro) => names.current[ro] || ro;
   const optionsByRo = useMemo(() => {
     const m = {};
@@ -179,7 +206,7 @@ export default function App() {
       {tab === "Shop floor" && (
         <main className="stage">
           <div className="stage-left">
-            {intro && !run && (
+            {intro && !run && !live.decisions.length && (
               <div className="intro">
                 <div className="intro-text">
                   <b>It's 9:05 AM at a car dealership's service centre.</b> 4 cars (red) can't be repaired:
@@ -191,6 +218,7 @@ export default function App() {
                   <li><b>Approve</b><span>you have the last word</span></li>
                   <li><b>Reply as the customer</b><span>on the phone that pops up</span></li>
                 </ol>
+                <button className="intro-run" disabled={!!pending} onClick={() => startRun("auto")}>▶ Run agent</button>
                 <button className="intro-x" onClick={() => setIntro(false)} title="Hide">✕</button>
               </div>
             )}
@@ -213,6 +241,7 @@ export default function App() {
                   {watching && !run.done && cursor >= steps.length - 1 && <span className="thinking"> · agent is working on the next step<b>.</b><b>.</b><b>.</b></span>}
                 </span>
                 <span className="cap-btns">
+                  {watching && <span className={`autoplay ${playing ? "on" : ""}`}>{playing ? "▶ Auto-playing" : "Paused: press ▶"}</span>}
                   <button onClick={() => { setPlaying(false); setCursor((c) => Math.max(0, c - 1)); }} title="Back">‹</button>
                   <button onClick={() => setPlaying((p) => !p)} title={playing ? "Pause" : "Play"}>{playing ? "❚❚" : "▶"}</button>
                   <button onClick={() => { setPlaying(false); setCursor((c) => Math.min(steps.length - 1, c + 1)); }} title="Next">›</button>
@@ -242,7 +271,8 @@ export default function App() {
 
 function finalCaption(s) {
   const k = s.kpis;
-  const ask = s.decisions.filter((d) => d.status === "proposed" || d.status === "awaiting_advisor").length;
+  const latest = Object.values(Object.fromEntries(s.decisions.map((d) => [d.ro, d])));
+  const ask = latest.filter((d) => d.status === "proposed" || d.status === "awaiting_advisor").length;
   if (ask) return `${ask} fix${ask > 1 ? "es" : ""} ready. Tap Approve on a car, or Approve all.`;
   if (k.awaiting_customer) return `Fixes applied. ${k.awaiting_customer} customer(s) asked by text; walk-ins fill the freed gaps.`;
   return `All cars moving. ${k.walk_ins_fitted} walk-ins fitted (+$${k.walk_in_revenue}). Nobody else made late.`;
