@@ -90,6 +90,12 @@ TWILIO_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM = os.getenv("TWILIO_FROM", "")
 TWILIO_TO_OVERRIDE = os.getenv("TWILIO_TO", "")   # demo phone: every message goes HERE, never to a customer
 TWILIO_CHANNEL = os.getenv("TWILIO_CHANNEL", "sms")   # sms | whatsapp (Sandbox)
+TWILIO_CONTENT_SID = os.getenv("TWILIO_CONTENT_SID", "")   # HX...: a Twilio template (trial WhatsApp allows only these)
+TWILIO_CONTENT_VARIABLES = os.getenv("TWILIO_CONTENT_VARIABLES", "")   # optional JSON, e.g. {"1":"12/1","2":"3pm"}
+CALLMEBOT_PHONE = os.getenv("CALLMEBOT_PHONE", "")    # demo only: free WhatsApp to the team's own phone
+CALLMEBOT_APIKEY = os.getenv("CALLMEBOT_APIKEY", "")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")   # demo only: message to the team's own Telegram
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 # "every_change": the agent proposes, an advisor approves each fix with one tap (the deck's promise).
 # "overrides_only": the engine's own picks apply at once; only overrides need a person.
 ADVISOR_APPROVAL = os.getenv("ADVISOR_APPROVAL", "every_change")
