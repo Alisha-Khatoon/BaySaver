@@ -7,6 +7,14 @@ Team Kaizen · Tekion Tek-Qubit 2026 · Theme 1
 
 Live demo: https://baysaver.onrender.com (free plan: the first visit can take ~50 s to wake up)
 
+
+
+https://github.com/user-attachments/assets/67ddcc0a-0c80-45e3-b585-2bc1ea8d80bc
+
+
+
+
+
 ---
 
 ## The problem
