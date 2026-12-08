@@ -4,20 +4,39 @@
 export const LIFTS = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"];
 export const EXPRESS = ["B9", "B10"];
 const first = (name = "") => name.split(" ")[0];
+// ["Grace", "Kevin", "Sam"] -> "Grace's, Kevin's and Sam's cars"; ["Sam"] -> "Sam's car"
+const names = (xs) => xs.length === 1 ? `${xs[0]}'s car`
+  : `${xs.slice(0, -1).map((x) => `${x}'s`).join(", ")} and ${xs[xs.length - 1]}'s cars`;
 
 // --- one agent step -> caption, spotlight target and pop-up card ----------------------------
 export function describe(step, ctx) {
   const r = step.result || {};
   const a = step.args || {};
+  if (step.kind === "thought" && step.staged) return { caption: `🧪 ${step.text}`, kind: "staged" };
   if (step.kind === "thought") return { caption: step.text, kind: "thought" };
-  if (step.kind === "check") return { caption: `Code check: ${step.why}`, kind: "warn" };
+  if (step.kind === "guard")
+    return step.blocked
+      ? { caption: "🛡 Blocked: the message had a time and price that aren't in the plan. The customer gets the checked template instead.",
+          kind: "guarded", card: { type: "badmsg", text: step.text, ready: step.ready } }
+      : { caption: "Message checked: every time and price matches the plan.", kind: "done" };
+  if (step.kind === "check") {
+    const ros = (step.why || "").match(/RO-\d+/g) || [];
+    if (/not finished/i.test(step.why || "") && ros.length)
+      return { caption: `🛡 Guard rail: the AI tried to stop, but ${names(ros.map((r) => first(ctx.name(r))))} ${ros.length > 1 ? "are" : "is"} still stuck. Code sent it back to finish.`,
+               kind: "warn", focusMany: ros };
+    return { caption: `Code check: ${(step.why || "").replace(/RO-\d+/g, (r) => ctx.name(r))}`, kind: "warn" };
+  }
   if (step.kind === "llm_failed") return { caption: "The AI service didn't answer. The rule-based playbook takes over.", kind: "warn" };
-  if (step.kind === "takeover") return { caption: "Playbook continues from exactly where the AI stopped.", kind: "warn" };
+  if (step.kind === "takeover") return { caption: "The rule-based playbook takes over from exactly where the AI stopped, so no car is dropped.", kind: "warn" };
   if (step.kind === "finish" || step.kind === "stopped") return { caption: "Agent finished.", kind: "done" };
   if (step.kind !== "tool") return { caption: step.why || "" };
   if (r.error?.includes("already has a decision"))
-    return { caption: `The AI tried to decide ${first(ctx.name(a.ro))}'s car a second time. Code blocked the duplicate.`, kind: "warn", focus: a.ro };
-  if (r.error) return { caption: `Blocked by code: ${r.error}`, kind: "warn", focus: a.ro };
+    return { caption: `🛡 Blocked: the AI tried to decide ${first(ctx.name(a.ro))}'s car a second time.`, kind: "guarded", focus: a.ro };
+  if (r.error?.includes("needs a reason"))
+    return { caption: "🛡 Blocked: the AI overrode the engine without a reason. Overrides need a reason and an advisor's yes.", kind: "guarded", focus: a.ro };
+  if (r.error?.includes("isn't one of the options"))
+    return { caption: `🛡 Blocked: option "${a.option_id}" was never found and checked for ${first(ctx.name(a.ro))}'s car. Only checked options can be chosen.`, kind: "guarded", focus: a.ro };
+  if (r.error) return { caption: `🛡 Blocked by code: ${r.error}`, kind: "guarded", focus: a.ro };
 
   switch (step.tool) {
     case "list_stuck_cars":

@@ -3,7 +3,7 @@ import { api } from "./api.js";
 import { describe } from "./lib/story.js";
 import Floor from "./components/Floor.jsx";
 import AgentPanel from "./components/AgentPanel.jsx";
-import { StockCard, OptionsCard, Phone } from "./components/Overlays.jsx";
+import { StockCard, OptionsCard, Phone, BadMessageCard } from "./components/Overlays.jsx";
 import Board from "./components/Board.jsx";
 import Decisions from "./components/Decisions.jsx";
 import Bookings from "./components/Bookings.jsx";
@@ -227,6 +227,7 @@ export default function App() {
                      pending={pending} onApprove={approve} onOpenPhone={setPhoneRo} />
               {cur?.card?.type === "stock" && <StockCard card={cur.card} name={name} />}
               {cur?.card?.type === "options" && <OptionsCard card={cur.card} />}
+              {cur?.card?.type === "badmsg" && <BadMessageCard card={cur.card} />}
               <Legend />
               {phoneItem && !watching && (
                 <Phone item={{ ...phoneItem, customer: phoneCustomer }} busy={!!pending} onReply={reply} onClose={() => setPhoneRo(null)} />

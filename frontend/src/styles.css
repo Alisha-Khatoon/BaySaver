@@ -391,3 +391,15 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .arms span { font-size: 12px; align-items: flex-start; }
 }
 .intro-run { grid-column: 1 / -1; justify-self: start; background: var(--teal); border: 0; color: #fff; font-weight: 700; padding: 9px 18px; }
+
+/* ---------- guard-rail test ---------- */
+.guard-btn { width: 100%; background: transparent; border: 1px dashed #b49cff; color: #d9ccff; font-weight: 600; }
+.guard-btn:hover:not(:disabled) { background: rgba(180,156,255,.12); }
+.log-line.staged { color: #d9ccff; }
+.log-line.guarded { color: #8ff0c4; font-weight: 600; }
+.log-line.cur.staged { background: #5b47a8; color: #fff; }
+.log-line.cur.guarded { background: #0b6b62; color: #fff; }
+.badmsg { position: relative; background: #f3f4f6; border-radius: 12px; padding: 12px 14px; font-size: 14px; color: #6b7280;
+  text-decoration: line-through; text-decoration-color: var(--bad); }
+.stamp { position: absolute; top: -10px; right: 10px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 800;
+  letter-spacing: .08em; padding: 3px 9px; border-radius: 6px; text-decoration: none; transform: rotate(4deg); }

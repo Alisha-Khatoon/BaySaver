@@ -60,3 +60,15 @@ export function Phone({ item, busy, onReply, onClose }) {
     </div>
   );
 }
+
+// A customer message the AI wrote with facts that aren't in the plan: never sent.
+export function BadMessageCard({ card }) {
+  return (
+    <div className="overlay-card">
+      <div className="oc-title">Message check</div>
+      <div className="badmsg"><span className="stamp">BLOCKED</span>{card.text}</div>
+      <div className="oc-note">The plan says ready <b>{card.ready || "later"}</b>. "9:30 AM" and "$0" appear nowhere in it,
+        so this text is never sent. The customer gets the checked template instead.</div>
+    </div>
+  );
+}
