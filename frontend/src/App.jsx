@@ -238,8 +238,8 @@ export default function App() {
           {TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}
         </nav>
         <div className="top-right">
-          <span className={`pill ${live.sms_live ? "good" : ""}`} title="Where customer messages go">{live.sms_live ? "Messages: live to phone" : "Messages: on screen"}</span>
-          <span className="pill" title="Who has the last word on a fix">{live.approval === "every_change" ? "You approve fixes" : "Small fixes automatic"}</span>
+          <span className="pill good" title="Where customer messages go"><i className="dot" />{live.sms_live ? "Texts: live to phone" : "Texts: demo screen"}</span>
+          <span className="pill good" title="Who has the last word on a fix"><i className="dot" />{live.approval === "every_change" ? "Advisor approval: on" : "Small fixes automatic"}</span>
           <span className="clock" title="A simulated demo day, not your clock"><small>Demo day</small>{live.now_label}</span>
         </div>
       </header>

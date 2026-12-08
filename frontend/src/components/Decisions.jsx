@@ -18,28 +18,27 @@ export default function Decisions({ decisions, onReply, onDecide }) {
         <div className="empty">No decisions yet. Every option is planned by the solver, checked by the
           validator and priced by true cost before the agent may commit it.</div>
       )}
-      <div className="stack">
+      <div className="dec-grid">
         {decisions.map((d, i) => {
           const [label, tone] = STATUS[d.status] || [d.status, ""];
           const o = d.option;
           return (
             <div key={i} className="decision">
               <div className="row">
-                <b>{d.ro}</b>
+                <b>{d.customer || d.ro} <span className="muted">· {d.ro}</span></b>
                 <span className={`badge ${tone}`}>{label}</span>
               </div>
               <div className="opt">{o.title}</div>
               <div className="facts">
-                <span>Ready <b>{o.ready}</b></span>
-                <span>True cost <b>${o.true_cost_usd}</b></span>
-                <span>Broken promises <b>{o.broken_promises}</b></span>
-                <span className="muted">{CONSENT[d.consent] || d.consent}</span>
+                <span>Ready <b>{o.ready}</b></span> · <span>Cost <b>${o.true_cost_usd}</b></span> ·{" "}
+                <span>{o.broken_promises ? "Breaks the promise" : "Keeps the promise"}</span>
+                <span className="muted"> · {CONSENT[d.consent] || d.consent}</span>
               </div>
-              {d.reason && <div className="muted small">Why: {d.reason}</div>}
+              {d.status === "awaiting_advisor" && d.reason && <div className="muted small">AI's reason: {d.reason}</div>}
               {d.message && (
                 <div className="sms">
                   <div className="sms-head">
-                    SMS to customer
+                    Text to customer
                     <span className={`tag ${d.message.by === "llm" ? "ai" : ""}`}>
                       {d.message.by === "llm" ? "written by AI · fact-checked" : "template"}
                     </span>

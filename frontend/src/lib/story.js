@@ -26,7 +26,13 @@ export function describe(step, ctx) {
                kind: "warn", tag: "CHECK", focusMany: ros };
     return { caption: `Code check: ${(step.why || "").replace(/RO-\d+/g, (r) => ctx.name(r))}`, kind: "warn" };
   }
-  if (step.kind === "llm_failed") return { caption: "The AI didn't answer. The backup playbook takes over.", kind: "warn" };
+  if (step.kind === "llm_failed") {
+    const why = step.why || "";
+    const reason = /429/.test(why) ? "The AI service is busy (too many requests this minute)"
+      : /no API key/.test(why) ? "No AI key is set up here"
+      : /reach/.test(why) ? "Couldn't reach the AI service" : "The AI service didn't answer";
+    return { caption: `${reason}. The backup playbook takes over from the same point.`, kind: "warn", tag: "CHECK" };
+  }
   if (step.kind === "takeover") return { caption: "The backup playbook finishes the rest.", kind: "warn", tag: "CHECK" };
   if (step.kind === "finish" || step.kind === "stopped") return { caption: "Agent finished.", kind: "done" };
   if (step.kind !== "tool") return { caption: step.why || "" };

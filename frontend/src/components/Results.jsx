@@ -91,17 +91,17 @@ export default function Results({ data, models }) {
     <div className="results results-v2">
       <Morning t={t} b={b} on={on} />
 
-      <div className="rings">
-        <Ring on={on} before={t.told_time_kept_pct / 100} after={b.told_time_kept_pct / 100}
-              value={`${Math.round(b.told_time_kept_pct)}%`} label="ready times kept" was={`was ${Math.round(t.told_time_kept_pct)}%`} />
-        <Ring on={on} before={1} after={b.idle_bay_minutes_per_stall / t.idle_bay_minutes_per_stall}
-              value={`${b.idle_bay_minutes_per_stall.toFixed(1)}m`} label="empty bay per problem" was={`was ${Math.round(t.idle_bay_minutes_per_stall)} min`} />
-        <Ring on={on} before={1} after={0.02}
-              value="~1 s" label="to decide" was={`was ${Math.round(t.decision_minutes_per_stall)} min`} />
-        <Ring on={on} before={1} after={b.dealer_spend_per_stall / t.dealer_spend_per_stall}
-              value={`$${Math.round(b.dealer_spend_per_stall)}`} label="spent per problem" was={`was $${Math.round(t.dealer_spend_per_stall)}`} />
+      <div className="wins">
+        {[
+          [`${Math.round(b.told_time_kept_pct)}%`, "ready times kept", `was ${Math.round(t.told_time_kept_pct)}%`, `↑ ${Math.round(b.told_time_kept_pct - t.told_time_kept_pct)} pts`],
+          [`${b.idle_bay_minutes_per_stall.toFixed(1)} min`, "empty bay per problem", `was ${Math.round(t.idle_bay_minutes_per_stall)} min`, `↓ ${Math.round((1 - b.idle_bay_minutes_per_stall / t.idle_bay_minutes_per_stall) * 100)}%`],
+          ["~1 s", "to decide", `was ${Math.round(t.decision_minutes_per_stall)} min`, "↓ 99%"],
+          [`$${Math.round(b.dealer_spend_per_stall)}`, "spent per problem", `was $${Math.round(t.dealer_spend_per_stall)}`, `↓ ${Math.round((1 - b.dealer_spend_per_stall / t.dealer_spend_per_stall) * 100)}%`],
+        ].map(([v, l, was, d]) => (
+          <div key={l} className="win"><em>{d}</em><b>{v}</b><span>{l}</span><small>{was}</small></div>
+        ))}
       </div>
-      <p className="rings-note">Grey ring = today. Green = with BaySaver. {data.days} simulated days, {t.stalls} parts problems, same days for both.</p>
+      <p className="rings-note">{data.days} simulated days, {t.stalls} parts problems, the same days for both.</p>
 
       <div className="panel"><Models data={models} /></div>
 
