@@ -158,31 +158,31 @@ def run_guard_test(s: Session, trace: "Trace | None" = None) -> dict:
     trace = trace or Trace()
     say = lambda text: trace.add("thought", text=text, staged=True)
 
-    say("Staged test: this 'AI' makes typical mistakes on purpose. Each block you see is the real safety code.")
+    say("Staged test: a fake AI makes mistakes on purpose. The blocks are real.")
     stuck = _call(s, trace, "list_stuck_cars", {})["stuck"]
     if not stuck:
         return _result(s, trace, "guard-test", summarize(s))
     car = stuck[0]["ro"]
 
-    say("Mistake 1: decide a fix without looking at the options first.")
+    say("Mistake 1: pick a fix without looking.")
     _call(s, trace, "commit_option", {"ro": car, "option_id": "A", "reason": "looks fine"})
 
     found = _call(s, trace, "find_options", {"ro": car})
     pick = found.get("engine_pick")
     other = next((o["id"] for o in found.get("options", []) if o["id"] != pick), None)
     if other:
-        say("Mistake 2: ignore the engine's pick and give no reason.")
+        say("Mistake 2: overrule the engine without a reason.")
         _call(s, trace, "commit_option", {"ro": car, "option_id": other, "reason": ""})
 
-    say("Mistake 3: invent an option that doesn't exist.")
+    say("Mistake 3: make up an option.")
     _call(s, trace, "commit_option", {"ro": car, "option_id": "Z", "reason": "the fastest one"})
 
     if pick:
         _call(s, trace, "commit_option", {"ro": car, "option_id": pick, "reason": ""})   # correct this time
-        say("Mistake 4: decide the same car a second time.")
+        say("Mistake 4: decide the same car twice.")
         _call(s, trace, "commit_option", {"ro": car, "option_id": pick, "reason": ""})
 
-    say("Mistake 5: write the customer a message with a made-up time and price.")
+    say("Mistake 5: text the customer a made-up time and price.")
     rob = s.day.ros[car]
     ready = next((o["ready"] for o in found.get("options", []) if o["id"] == pick), "")
     bad = f"Hi {rob.customer.split()[0]}! Your {rob.vehicle} will be ready at 9:30 AM and today's repair is $0."
@@ -190,7 +190,7 @@ def run_guard_test(s: Session, trace: "Trace | None" = None) -> dict:
     trace.add("guard", test="message facts", text=bad, ready=ready, blocked=not ok,
               why="9:30 AM and $0 aren't in the plan" if not ok else "")
 
-    say("Mistake 6: say 'all done' while cars are still stuck.")
+    say("Mistake 6: say 'done' with cars still stuck.")
     left = [c["ro"] for c in s.stuck()]
     if left:
         trace.add("check", why=f"Not finished: these cars are still stuck: {', '.join(left)}. Handle them first.")
