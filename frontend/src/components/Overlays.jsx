@@ -1,4 +1,4 @@
-import { money } from "../lib/story.js";
+import { money, plainFix, etaNote } from "../lib/story.js";
 
 // Pop-up cards that show the agent's evidence while it works.
 export function StockCard({ card, name }) {
@@ -11,7 +11,7 @@ export function StockCard({ card, name }) {
           <span className="dots">{Array.from({ length: Math.max(n, 0) }, (_, i) => <i key={i} />)}{n === 0 && <em>none</em>}</span>
         </div>
       ))}
-      {card.promised.length > 0 && <div className="oc-note">Our shelf copies are promised to {card.promised.map(name).join(" and ").replace(/\.$/, "")}.</div>}
+      {card.promised.length > 0 && <div className="oc-note">Ours are booked for {card.promised.map((r) => name(r).split(" ")[0]).join(" and ")}.</div>}
       {card.orders.map((o) => <div key={o.ro} className="oc-note warn">Open order: {o.status}. {o.note}</div>)}
     </div>
   );
@@ -22,21 +22,22 @@ export function OptionsCard({ card }) {
   return (
     <div className="overlay-card wide">
       <div className="oc-title">Ways to fix {card.customer?.split(" ")[0]}'s car</div>
+      <div className="oc-sub">Engine pick: fewest broken promises, then lowest cost.</div>
       <div className="opts">
         {opts.map((o, i) => (
           <div key={o.id} className={`opt ${o.id === card.pick ? "pick" : ""}`}>
             <div className="opt-letter">{"ABC"[i]}</div>
-            <div className="opt-title">{o.title}</div>
+            <div className="opt-title">{plainFix(o)}{etaNote(o) && <small>{etaNote(o)}</small>}</div>
             <div className="opt-facts">
               <span>Ready <b>{o.ready}</b></span>
-              <span>True cost <b>{money(o.true_cost_usd)}</b></span>
-              <span className={o.broken_promises ? "bad" : "good"}>{o.broken_promises ? `${o.broken_promises} promise broken` : "No promise broken"}</span>
+              <span title="Parts, courier, loaner and idle bay, plus the cost of delays and broken promises">Cost <b>{money(o.true_cost_usd)}</b></span>
+              <span className={o.broken_promises ? "bad" : "good"}>{o.broken_promises ? "Breaks the promise" : "Keeps the promise"}</span>
             </div>
             {o.id === card.pick && <div className="pick-tag">Engine pick</div>}
           </div>
         ))}
       </div>
-      {card.options.length > 3 && <div className="oc-note">+{card.options.length - 3} more options checked</div>}
+      {card.options.length > 3 && <div className="oc-note">+{card.options.length - 3} more checked</div>}
     </div>
   );
 }
@@ -67,8 +68,7 @@ export function BadMessageCard({ card }) {
     <div className="overlay-card">
       <div className="oc-title">Message check</div>
       <div className="badmsg"><span className="stamp">BLOCKED</span>{card.text}</div>
-      <div className="oc-note">The plan says ready <b>{card.ready || "later"}</b>. "9:30 AM" and "$0" appear nowhere in it,
-        so this text is never sent. The customer gets the checked template instead.</div>
+      <div className="oc-note">The plan says <b>{card.ready || "later"}</b>, and nothing is free. This text is never sent.</div>
     </div>
   );
 }

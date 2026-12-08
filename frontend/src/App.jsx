@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
-import { describe } from "./lib/story.js";
+import { describe, STAGES, stageOf, plainFix } from "./lib/story.js";
+import Home from "./components/Home.jsx";
 import Floor from "./components/Floor.jsx";
 import AgentPanel from "./components/AgentPanel.jsx";
 import { StockCard, OptionsCard, Phone, BadMessageCard } from "./components/Overlays.jsx";
@@ -13,7 +14,7 @@ import Results from "./components/Results.jsx";
 const dwell = (step) => (step?.tool === "find_options" ? 4600 : step?.tool === "check_part" ? 3400
   : step?.tool === "commit_option" ? 3200 : 2400);
 const TABS = ["Shop floor", "Schedule", "Bookings", "Results"];
-const TAB_ICON = { "Shop floor": "🛠", Schedule: "🗓", Bookings: "📋", Results: "📊" };
+const TAB_LABEL = { "Shop floor": "Shop floor", Schedule: "Bay schedule", Bookings: "Upcoming bookings", Results: "Results" };
 
 // Data flow:
 //   /api/state                  -> `live`: the real shop right now
@@ -23,6 +24,14 @@ const TAB_ICON = { "Shop floor": "🛠", Schedule: "🗓", Bookings: "📋", Res
 // started (`base`) plus the decisions up to the current step. After the last step: `live`.
 export default function App() {
   const [tab, setTab] = useState(TABS[0]);
+  // "home" = the explainer page; "#demo" in the address = the live demo (so reload keeps you there)
+  const [page, setPage] = useState(() => (window.location.hash === "#demo" ? "demo" : "home"));
+  useEffect(() => {
+    const onHash = () => setPage(window.location.hash === "#demo" ? "demo" : "home");
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const go = (p) => { window.location.hash = p === "demo" ? "demo" : ""; setPage(p); window.scrollTo(0, 0); };
   const [live, setLive] = useState(null);
   const [base, setBase] = useState(null);
   const [steps, setSteps] = useState([]);
@@ -143,10 +152,10 @@ export default function App() {
     try { await fn(...args); } catch (e) { setError(e.message === "Failed to fetch" ? "The server didn't answer in time. Wait a few seconds; the page refreshes itself." : e.message); await refresh(); }
     finally { setPending(null); }
   };
-  const approve = act("Approving and re-planning the day…", async (ro) => { await api.decide(ro, true); const s = await api.state(); setLive(s); openFirstAsk(s); });
-  const approveAll = act("Approving all and re-planning the day…", async () => { await api.approveAll(); const s = await api.state(); setLive(s); openFirstAsk(s); });
-  const reply = act("Customer answered: re-planning…", async (ro, choice) => { await api.reply(ro, choice); const s = await api.state(); setLive(s); openFirstAsk(s, ro); });
-  const decide = act("Saving the decision…", async (ro, ok) => { await api.decide(ro, ok); await refresh(); });
+  const approve = act("Approving…", async (ro) => { await api.decide(ro, true); const s = await api.state(); setLive(s); openFirstAsk(s); });
+  const approveAll = act("Approving all…", async () => { await api.approveAll(); const s = await api.state(); setLive(s); openFirstAsk(s); });
+  const reply = act("Updating the plan…", async (ro, choice) => { await api.reply(ro, choice); const s = await api.state(); setLive(s); openFirstAsk(s, ro); });
+  const decide = act("Saving…", async (ro, ok) => { await api.decide(ro, ok); await refresh(); });
 
   // ---- what the screen shows -----------------------------------------------------------
   const watching = !!run && (!run.done || cursor < steps.length - 1);
@@ -157,7 +166,8 @@ export default function App() {
     for (const s of steps) if (s.tool === "find_options" && s.result?.options) m[s.args.ro] = s.result.options;
     return m;
   }, [steps]);
-  const ctx = { name, optionTitle: (ro, id) => optionsByRo[ro]?.find((o) => o.id === id)?.title || id };
+  const ctx = { name, optionTitle: (ro, id) => optionsByRo[ro]?.find((o) => o.id === id)?.title || id,
+                optionPlain: (ro, id) => { const o = optionsByRo[ro]?.find((x) => x.id === id); const t = o ? plainFix(o) : id; return t.charAt(0).toLowerCase() + t.slice(1); } };
   const log = useMemo(() => steps.map((s) => describe(s, ctx)), [steps, optionsByRo]); // eslint-disable-line
 
   const decisionsByRo = useMemo(() => {
@@ -179,6 +189,22 @@ export default function App() {
     return m;
   }, [watching, steps, cursor, live, optionsByRo]);
 
+  if (page === "home") return (
+    <div className="app">
+      <header className="top">
+        <div className="brand"><span className="logo">B</span><div><b>BaySaver</b><small>Service Drive AI</small></div></div>
+        <nav>
+          <button className="on">Overview</button>
+          {TABS.map((t) => <button key={t} onClick={() => { setTab(t); go("demo"); }}>{TAB_LABEL[t]}</button>)}
+        </nav>
+        <div className="top-right">
+          <span className="event">Built for Tekion Tek-Qubit 2026</span>
+          <button className="btn-mint" onClick={() => go("demo")}>Launch demo →</button>
+        </div>
+      </header>
+      <Home results={results} onEnter={() => go("demo")} onResults={() => { setTab("Results"); go("demo"); }} />
+    </div>
+  );
   if (!live) return <div className="loading">{error || "Setting up your own demo day (10–30 seconds the first time)…"}</div>;
 
   const shown = watching && base ? base : live;
@@ -187,14 +213,30 @@ export default function App() {
   if (cur?.focus) { focus.any = true; focus.set.add(cur.focus); }
   if (cur?.focusMany) { focus.any = true; cur.focusMany.forEach((r) => focus.set.add(r)); }
   if (cur?.card) focus.any = true;
+  const waitingForAgent = watching && !run.done && cursor >= steps.length - 1;
+  // "Working on Sarah · Find › Check stock › Compare › Propose": the car is the one the
+  // current (or next) investigation is about; the stage comes from the latest tool step.
+  let tracker = null;
+  if (watching && cursor >= 0) {
+    let stage = null;
+    for (let i = cursor; i >= 0 && stage === null; i--) stage = stageOf(steps[i]);
+    const roAt = (i) => steps[i]?.args?.ro;
+    let ro = roAt(cursor);
+    if (!ro && steps[cursor]?.tool === "check_part") ro = steps.slice(cursor).find((x) => x.args?.ro)?.args.ro;
+    if (!ro && stage !== 0) for (let i = cursor; i >= 0 && !ro; i--) ro = roAt(i);
+    tracker = stage === null ? null : { stage, car: ro ? name(ro) : null };
+  }
   const phoneItem = phoneRo && live.decisions.find((d) => d.ro === phoneRo && d.message);
   const phoneCustomer = phoneItem && name(phoneItem.ro);
 
   return (
     <div className="app">
       <header className="top">
-        <div className="brand"><span className="logo">B</span><div><b>BaySaver</b><small>{live.dealer} · service drive</small></div></div>
-        <nav>{TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}><span>{TAB_ICON[t]}</span>{t}{t === "Results" && <em>−83% idle</em>}</button>)}</nav>
+        <div className="brand" onClick={() => go("home")} title="Back to the overview"><span className="logo">B</span><div><b>BaySaver</b><small>{live.dealer}</small></div></div>
+        <nav>
+          <button onClick={() => go("home")}>Overview</button>
+          {TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}
+        </nav>
         <div className="top-right">
           <span className={`pill ${live.sms_live ? "good" : ""}`} title="Where customer messages go">{live.sms_live ? "Messages: live to phone" : "Messages: on screen"}</span>
           <span className="pill" title="Who has the last word on a fix">{live.approval === "every_change" ? "You approve fixes" : "Small fixes automatic"}</span>
@@ -209,16 +251,15 @@ export default function App() {
             {intro && !run && !live.decisions.length && (
               <div className="intro">
                 <div className="intro-text">
-                  <b>It's 9:05 AM at a car dealership's service centre.</b> 4 cars (red) can't be repaired:
-                  a part is missing, wrong or backordered. Normally an advisor spends ~45 minutes on calls
-                  while the repair bay sits empty. <b>Watch BaySaver's AI agent fix the day.</b>
+                  <b>9:05 AM at a car service centre.</b> 4 cars can't be repaired because their parts are missing,
+                  wrong or late. Press Run agent and watch BaySaver sort it out.
                 </div>
                 <ol className="intro-steps">
-                  <li><b>Run agent</b><span>it checks stock and compares fixes</span></li>
-                  <li><b>Approve</b><span>you have the last word</span></li>
-                  <li><b>Reply as the customer</b><span>on the phone that pops up</span></li>
+                  <li><b>Run agent</b></li>
+                  <li><b>Approve</b></li>
+                  <li><b>Reply as the customer</b></li>
                 </ol>
-                <button className="intro-run" disabled={!!pending} onClick={() => startRun("auto")}>▶ Run agent</button>
+                <button className="intro-run" disabled={!!pending} onClick={() => startRun("auto")}>Run agent</button>
                 <button className="intro-x" onClick={() => setIntro(false)} title="Hide">✕</button>
               </div>
             )}
@@ -230,24 +271,45 @@ export default function App() {
               {cur?.card?.type === "badmsg" && <BadMessageCard card={cur.card} />}
               <Legend />
               {phoneItem && !watching && (
-                <Phone item={{ ...phoneItem, customer: phoneCustomer }} busy={!!pending} onReply={reply} onClose={() => setPhoneRo(null)} />
+                <div className="modal-back" onClick={(e) => e.target === e.currentTarget && setPhoneRo(null)}>
+                  <Phone item={{ ...phoneItem, customer: phoneCustomer }} busy={!!pending} onReply={reply} onClose={() => setPhoneRo(null)} />
+                </div>
               )}
             </div>
             {(log.length > 0 || pending) && (
               <div className="caption">
-                <span className="step-no">{watching ? `STEP ${cursor + 1} OF ${steps.length}${run.done ? "" : "+"}` : "DONE"}</span>
-                <span className="cap-text">
-                  {pending ? <><i className="spin" /> {pending.label}</>
-                    : watching ? cur?.caption || "Starting…" : finalCaption(live)}
-                  {watching && !run.done && cursor >= steps.length - 1 && <span className="thinking"> · agent is working on the next step<b>.</b><b>.</b><b>.</b></span>}
-                </span>
-                <span className="cap-btns">
-                  {watching && <span className={`autoplay ${playing ? "on" : ""}`}>{playing ? "▶ Auto-playing" : "Paused: press ▶"}</span>}
-                  <button onClick={() => { setPlaying(false); setCursor((c) => Math.max(0, c - 1)); }} title="Back">‹</button>
-                  <button onClick={() => setPlaying((p) => !p)} title={playing ? "Pause" : "Play"}>{playing ? "❚❚" : "▶"}</button>
-                  <button onClick={() => { setPlaying(false); setCursor((c) => Math.min(steps.length - 1, c + 1)); }} title="Next">›</button>
-                  <button onClick={() => setCursor(steps.length - 1)} title="Jump to the latest step">⏭</button>
-                </span>
+                {watching && tracker && (
+                  <div className="tracker">
+                    <span className="who"><span>{run.mode === "test" ? "Staged test ·" : "Working on"}</span>{tracker.car ? tracker.car : "all cars"}</span>
+                    <span className="stages">
+                      {STAGES.map((st, i) => (
+                        <span key={st} style={{ display: "contents" }}>
+                          {i > 0 && <span className="stage-arrow">›</span>}
+                          <span className={`stage-chip ${i < tracker.stage ? "done" : i === tracker.stage ? "cur" : ""}`}>{st}</span>
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                )}
+                <div className="cap-row">
+                  <span className="step-no">{watching ? `STEP ${cursor + 1} OF ${steps.length}${run.done ? "" : "+"}` : pending ? "WORKING" : "DONE"}</span>
+                  <span className="cap-text">
+                    {pending ? <><i className="spin" /> {pending.label}</>
+                      : watching ? <>{cur?.tag && <span className={`tag ${cur.tag.toLowerCase()}`}>{cur.tag}</span>}{cur?.caption || "Starting…"}</> : finalCaption(live)}
+                    {waitingForAgent && <span className="thinking"> · working<b>.</b><b>.</b><b>.</b></span>}
+                  </span>
+                  <span className="cap-btns">
+                    {watching && <span className={`autoplay ${playing ? "on" : ""}`}>{playing ? "Auto-playing" : "Paused"}</span>}
+                    <button onClick={() => { setPlaying(false); setCursor((c) => Math.max(0, c - 1)); }} title="Back">‹</button>
+                    <button onClick={() => setPlaying((p) => !p)} title={playing ? "Pause" : "Play"}>{playing ? "❚❚" : "▶"}</button>
+                    <button onClick={() => { setPlaying(false); setCursor((c) => Math.min(steps.length - 1, c + 1)); }} title="Next">›</button>
+                    <button onClick={() => setCursor(steps.length - 1)} title="Jump to the latest step">⏭</button>
+                  </span>
+                </div>
+                <div className={`progress ${waitingForAgent || pending ? "wait" : ""}`}>
+                  {(waitingForAgent || pending) ? <i /> : watching && playing && cursor < steps.length - 1
+                    ? <i key={cursor} style={{ animationDuration: `${dwell(steps[cursor])}ms` }} /> : null}
+                </div>
               </div>
             )}
           </div>
@@ -274,15 +336,15 @@ function finalCaption(s) {
   const k = s.kpis;
   const latest = Object.values(Object.fromEntries(s.decisions.map((d) => [d.ro, d])));
   const ask = latest.filter((d) => d.status === "proposed" || d.status === "awaiting_advisor").length;
-  if (ask) return `${ask} fix${ask > 1 ? "es" : ""} ready. Tap Approve on a car, or Approve all.`;
-  if (k.awaiting_customer) return `Fixes applied. ${k.awaiting_customer} customer(s) asked by text; walk-ins fill the freed gaps.`;
-  return `All cars moving. ${k.walk_ins_fitted} walk-ins fitted (+$${k.walk_in_revenue}). Nobody else made late.`;
+  if (ask) return `${ask} fix${ask > 1 ? "es" : ""} ready. Approve them one by one, or all at once.`;
+  if (k.awaiting_customer) return `Done. ${k.awaiting_customer} customer${k.awaiting_customer > 1 ? "s" : ""} still to reply.`;
+  return `All cars moving. ${k.walk_ins_fitted} walk-ins fitted in (+$${k.walk_in_revenue}). Nobody else delayed.`;
 }
 
 // Colour key for the floor, so nobody has to guess.
 function Legend() {
-  const items = [["stuck", "Stuck: no part"], ["proposed", "Fix proposed: needs your approval"], ["fixed", "Fixed"],
-    ["ask", "Waiting for the customer's reply"], ["walk", "Walk-in fitted into a freed slot"], ["work", "Normal job"]];
+  const items = [["stuck", "Stuck"], ["proposed", "Needs your OK"], ["fixed", "Fixed"],
+    ["ask", "Waiting on customer"], ["walk", "Walk-in"], ["work", "Normal job"]];
   return (
     <div className="legend">{items.map(([k, l]) => <span key={k}><i className={`sw ${k}`} />{l}</span>)}</div>
   );

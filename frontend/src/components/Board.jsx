@@ -7,11 +7,19 @@ const hourLabel = (m) => {
   return `${h > 12 ? h - 12 : h}${h >= 12 ? "p" : "a"}`;
 };
 
+import { useState } from "react";
+
+const short = (c) => c.ro.replace(/^\D+-/, "#");          // "RO-1041" -> "#1041" for tiny blocks
+
 export default function Board({ state, prevBoard }) {
+  const [tip, setTip] = useState(null);                    // hovered car, shown in a dark tooltip
   const stuck = new Set(state.stuck.map((s) => s.ro));
   const before = new Map((prevBoard || []).map((b) => [b.ro, b]));
   const byBay = Object.fromEntries(state.bays.map((b) => [b.id, []]));
   state.board.forEach((c) => byBay[c.bay]?.push(c));
+  const now = new Map(state.board.map((c) => [c.ro, c]));
+  // Where the agent moved a car from: a dashed "ghost" in its old slot.
+  const ghosts = prevBoard ? prevBoard.filter((o) => { const n = now.get(o.ro); return n && (n.bay !== o.bay || n.start !== o.start); }) : [];
 
   return (
     <>
@@ -44,6 +52,10 @@ export default function Board({ state, prevBoard }) {
                 <div key={b.label} className="block" title={b.label}
                      style={{ left: pct(b.start), width: pct(b.end - b.start) }} />
               ))}
+              {ghosts.filter((g) => g.bay === bay.id).map((g) => (
+                <div key={`ghost-${g.ro}`} className="car ghost" style={{ left: pct(g.start), width: pct(g.end - g.start) }}
+                     title={`${g.customer} was here before the agent re-planned`} />
+              ))}
               {byBay[bay.id].map((c) => {
                 const old = before.get(c.ro);
                 const changed = prevBoard && (!old || old.bay !== c.bay || old.start !== c.start);
@@ -52,9 +64,11 @@ export default function Board({ state, prevBoard }) {
                   <div key={c.ro}
                        className={`car ${cls} ${c.late ? "late" : ""} ${changed ? "changed" : ""}`}
                        style={{ left: pct(c.start), width: pct(c.end - c.start) }}
-                       title={`${c.ro} · ${c.customer} · ${c.vehicle}\n${c.job}\n${c.start_label}–${c.end_label} with ${c.tech}` +
-                              `\npromised ${c.promised_label}${c.lunch_pause ? "\n(pauses for the tech's lunch)" : ""}`}>
-                    <b>{c.customer.split(" ")[0]}</b> {c.job}
+                       onMouseEnter={(e) => setTip({ c, x: e.clientX, y: e.clientY })}
+                       onMouseMove={(e) => setTip((t) => t && { ...t, x: e.clientX, y: e.clientY })}
+                       onMouseLeave={() => setTip(null)}>
+                    {changed && c.end - c.start >= 75 && <span className="ai-badge">✦ AI</span>}
+                    {c.end - c.start < 50 ? <b>{short(c)}</b> : <><b>{c.customer.split(" ")[0]}</b> {c.job}</>}
                   </div>
                 );
               })}
@@ -63,6 +77,15 @@ export default function Board({ state, prevBoard }) {
           </div>
         ))}
       </div>
+      {tip && (
+        <div className="board-tip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 280), top: tip.y + 16 }}>
+          <b>{tip.c.customer}</b> · {tip.c.ro}
+          <div>{tip.c.vehicle}</div>
+          <div>{tip.c.job}</div>
+          <div className="t-time">{tip.c.start_label} – {tip.c.end_label} · {tip.c.tech}</div>
+          <div className="t-muted">Promised {tip.c.promised_label}{tip.c.lunch_pause ? " · pauses for lunch" : ""}</div>
+        </div>
+      )}
     </>
   );
 }
