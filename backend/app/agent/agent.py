@@ -149,12 +149,65 @@ def run_rules(s: Session, trace: "Trace | None" = None) -> dict:
     return _result(s, trace, "rules", summarize(s))
 
 
+# --- driver 3: a staged, badly behaved AI (the "Test the guard rails" button) ----------------
+def run_guard_test(s: Session, trace: "Trace | None" = None) -> dict:
+    """A scripted AI that makes the mistakes real LLMs make. The script is fake on purpose;
+    every block is the REAL code path the live agent goes through (same tools, same checks),
+    so this shows what happens when the AI gets it wrong. The playbook finishes the day."""
+    from .messages import facts_ok
+    trace = trace or Trace()
+    say = lambda text: trace.add("thought", text=text, staged=True)
+
+    say("Staged test: this 'AI' makes typical mistakes on purpose. Each block you see is the real safety code.")
+    stuck = _call(s, trace, "list_stuck_cars", {})["stuck"]
+    if not stuck:
+        return _result(s, trace, "guard-test", summarize(s))
+    car = stuck[0]["ro"]
+
+    say("Mistake 1: decide a fix without looking at the options first.")
+    _call(s, trace, "commit_option", {"ro": car, "option_id": "A", "reason": "looks fine"})
+
+    found = _call(s, trace, "find_options", {"ro": car})
+    pick = found.get("engine_pick")
+    other = next((o["id"] for o in found.get("options", []) if o["id"] != pick), None)
+    if other:
+        say("Mistake 2: ignore the engine's pick and give no reason.")
+        _call(s, trace, "commit_option", {"ro": car, "option_id": other, "reason": ""})
+
+    say("Mistake 3: invent an option that doesn't exist.")
+    _call(s, trace, "commit_option", {"ro": car, "option_id": "Z", "reason": "the fastest one"})
+
+    if pick:
+        _call(s, trace, "commit_option", {"ro": car, "option_id": pick, "reason": ""})   # correct this time
+        say("Mistake 4: decide the same car a second time.")
+        _call(s, trace, "commit_option", {"ro": car, "option_id": pick, "reason": ""})
+
+    say("Mistake 5: write the customer a message with a made-up time and price.")
+    rob = s.day.ros[car]
+    ready = next((o["ready"] for o in found.get("options", []) if o["id"] == pick), "")
+    bad = f"Hi {rob.customer.split()[0]}! Your {rob.vehicle} will be ready at 9:30 AM and today's repair is $0."
+    ok = facts_ok(bad, {"customer": rob.customer, "vehicle": rob.vehicle, "ready": ready})
+    trace.add("guard", test="message facts", text=bad, ready=ready, blocked=not ok,
+              why="9:30 AM and $0 aren't in the plan" if not ok else "")
+
+    say("Mistake 6: say 'all done' while cars are still stuck.")
+    left = [c["ro"] for c in s.stuck()]
+    if left:
+        trace.add("check", why=f"Not finished: these cars are still stuck: {', '.join(left)}. Handle them first.")
+        trace.add("takeover", why="staged AI quit early; rule-based playbook continues from the current state")
+    out = run_rules(s, trace)
+    out.update(driver="guard-test", fallback_reason="staged test")
+    return out
+
+
 def run(s: Session, mode: str = "auto", trace: "Trace | None" = None) -> dict:
     """mode "auto": the LLM when configured, otherwise (or if it fails) the playbook.
     mode "fast": the playbook straight away (demo backup, ~2 s).
     One notebook throughout: if the LLM fails mid-run, its steps stay and the
     playbook carries on from the same state. Pass a Trace to watch it live."""
     trace = trace or Trace()
+    if mode == "test":
+        return run_guard_test(s, trace)
     if mode == "fast":
         out = run_rules(s, trace)
         out["fallback_reason"] = "fast mode chosen"

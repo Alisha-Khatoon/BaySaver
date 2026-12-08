@@ -72,6 +72,8 @@ class Shop:
                 "kpis": {"cars_on_board": len(board), "late_pickups": sum(b["late"] for b in board),
                          "cars_stuck": len(stuck), "decisions_applied": len(applied),
                          "awaiting_customer": sum(d.status == "awaiting_customer" for d in s.decisions),
+                         # everyone we texted today (told a new time, or asked to agree), each once
+                         "customers_texted": len({d.ro for d in s.decisions if d.message}),
                          "awaiting_advisor": sum(d.status == "awaiting_advisor" for d in s.decisions),
                          "courier_runs": len(s.booked_runs),
                          "true_cost_usd": sum(d.option["true_cost_usd"] for d in applied),

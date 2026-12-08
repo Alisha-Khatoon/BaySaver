@@ -161,3 +161,23 @@ def test_ai_repeating_a_commit_makes_no_duplicate_proposal(api):
         assert "already has a decision" in commit_option(shop.s, "RO-1043", pick, "")["error"]
     assert api.get("/api/state").json()["kpis"]["proposed"] == 1
     assert api.post("/api/advisor/approve-all").json()["results"][0]["status"] == "applied"
+
+
+def test_customers_texted_still_counts_after_they_reply(api):
+    """The counter used to fall back to 0 once customers answered."""
+    api.post("/api/reset")
+    wait(api, api.post("/api/agent/run", json={"mode": "fast"}).json()["run_id"])
+    api.post("/api/customer/RO-1046/reply", json={"choice": 1})
+    k = api.get("/api/state").json()["kpis"]
+    assert k["awaiting_customer"] == 1 and k["customers_texted"] >= 2
+
+
+def test_guard_rail_test_blocks_every_staged_mistake(api):
+    """The 'Test the guard rails' button: 6 staged AI mistakes, each stopped by the real code."""
+    api.post("/api/reset")
+    r, steps = wait(api, api.post("/api/agent/run", json={"mode": "test"}).json()["run_id"])
+    errors = [st["result"]["error"] for st in steps if st["kind"] == "tool" and "error" in st["result"]]
+    assert len(errors) == 4                                   # no look, no reason, made-up option, duplicate
+    assert any(st["kind"] == "guard" and st["blocked"] for st in steps)       # made-up time and price
+    assert any(st["kind"] == "check" for st in steps) and any(st["kind"] == "takeover" for st in steps)
+    assert api.get("/api/state").json()["kpis"]["cars_stuck"] == 0           # the playbook finished the day

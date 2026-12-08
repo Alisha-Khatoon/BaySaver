@@ -74,6 +74,8 @@ Guard rails, so the AI can't make the shop worse:
 - The AI only **chooses**; code computes every time and price, and the validator rejects any bad plan.
 - If the AI picks something other than the engine's best option, an advisor must decide.
 - If the AI stops early, skips a car or the AI service is down, a rule-based playbook finishes the job.
+- If the AI decides the same car twice, picks an option that was never checked, or writes a message whose
+  times or prices aren't in the plan, the code blocks it.
 - Messages go only to the team's demo phone, never to customer numbers; phone numbers are masked in the audit log.
 
 ## Tech stack
@@ -115,6 +117,9 @@ Tests: `cd backend && python -m pytest -q`.
 3. Press **Approve all**: fixes are applied, customers who must agree get a message, walk-ins fill the gaps.
 4. Act as the customer with **Reply 1 / Reply 2**.
 5. **Results** tab: the 40-day simulation and model report card.
+6. **🛡 Test the guard rails**: a staged AI makes 6 typical mistakes on purpose (deciding without looking,
+   overriding without a reason, inventing an option, deciding twice, a message with made-up facts, quitting
+   early). Each one is stopped live by the same safety code the real agent runs through.
 
 ## Repository map
 
