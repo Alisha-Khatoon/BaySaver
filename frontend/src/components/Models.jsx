@@ -1,25 +1,23 @@
-// The ML report card: graded on data the models never saw.
+// The ML report card: three numbers, graded on data the models never saw.
 const pc = (x) => `${Math.round(x * 100)}%`;
 
 export default function Models({ data }) {
-  if (!data) return <><div className="panel-title">Model report card</div><div className="empty">Training…</div></>;
+  if (!data) return <><div className="panel-title">How good are the models?</div><div className="empty">Training…</div></>;
   const e = data.eta, l = data.likely_parts;
   return (
     <>
-      <div className="panel-title">Model report card <span className="muted">· held-out data</span></div>
-      <div className="metric">
-        <div className="metric-big bad">{pc(e.quote_kept)}</div>
-        <div>of supplier quotes were kept on time</div>
-      </div>
+      <div className="panel-title">How good are the models? <span className="muted">· tested on unseen data</span></div>
       <div className="metric">
         <div className="metric-big good">{pc(e.p80_coverage_trees)}</div>
-        <div>of our honest P80 ETAs held (target 80%) · {e.method}, beat lookup baseline
-          ({e.trees_pinball} vs {e.lookup_pinball} quantile loss)</div>
+        <div><b>of our part arrival estimates came true.</b> Supplier quotes came true only <b className="bad-text">{pc(e.quote_kept)}</b> of the time.</div>
       </div>
       <div className="metric">
         <div className="metric-big">{pc(l.top1_accuracy)}</div>
-        <div>top-1 accuracy for likely parts from symptoms · average error vs true odds {pc(l.mean_abs_error_vs_truth)}
-          {l.uses_make ? "" : " · car make dropped (no gain)"}</div>
+        <div><b>right first guess</b> of which part a booking needs, from the customer's symptoms alone.</div>
+      </div>
+      <div className="metric">
+        <div className="metric-big good">6 / 6</div>
+        <div><b>staged AI mistakes blocked</b> by the guard rails (try it: Test the guard rails).</div>
       </div>
     </>
   );

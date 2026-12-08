@@ -1,4 +1,7 @@
 // Upcoming appointments: will the parts be here? (honest-ETA + likely-parts models)
+// Supplier codes from the parts system, spelled out for people.
+const plain = (a) => a.replace(/\bQS\b/g, "QuickSupply").replace(/\bOEM\b/g, "the carmaker");
+
 export default function Bookings({ data }) {
   return (
     <>
@@ -14,14 +17,14 @@ export default function Bookings({ data }) {
                 <span className="badge bad" title="Chance the parts are here in time">{Math.round(b.readiness * 100)}% likely on time</span>
               </div>
               <div className="muted">{b.when}</div>
-              <ul>{b.actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+              <ul>{b.actions.map((a, i) => <li key={i}>{plain(a)}</li>)}</ul>
             </div>
           ))}
           {data.secured.map((b) => (
             <div key={b.booking} className="booking">
               <div className="row"><b>{b.customer ? `${b.customer} · ${b.vehicle}` : b.booking}</b><span className="badge good">parts secured</span></div>
               {b.when && <div className="muted">{b.when}</div>}
-              <ul>{b.actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+              <ul>{b.actions.map((a, i) => <li key={i}>{plain(a)}</li>)}</ul>
             </div>
           ))}
         </div>
