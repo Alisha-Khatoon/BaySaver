@@ -747,3 +747,13 @@ h1, h2, h3, .brand b { font-family: "Space Grotesk", Inter, sans-serif; }
 .bubble .hl-time, .bubble .hl-money { color: inherit; text-decoration: underline; text-decoration-color: rgba(37,99,235,.35); }
 .bubble.me .hl-time { color: inherit; }
 .log-line.cur .hl-time { color: #1d4ed8; }
+
+/* home: only the product name in mint */
+.hero2 h1 span { color: inherit; }
+.hero2 h1 .brand-word { color: #00d09c; }
+/* appointments: vehicle first, time quieter */
+.bk-alert .veh, .bk-card .veh { font-size: 14px; font-weight: 600; color: #334155; margin-top: 1px; }
+.bk-alert .when, .bk-card .when { font-size: 12px; font-weight: 500; color: #64748b; }
+/* appointments: keep the vehicle prominent, bring the colour roles back */
+.bk-alert .veh, .bk-card .veh { color: #0e7490; font-size: 14px; font-weight: 600; }
+.bk-alert .when, .bk-card .when { color: #2563eb; font-size: 12px; font-weight: 500; }

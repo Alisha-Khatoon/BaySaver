@@ -43,7 +43,7 @@ export default function Home({ results, onEnter, onResults }) {
     <div className="home home-v2">
       <section className="hero2">
         <div className="eyebrow">Service AI · Parts delay recovery</div>
-        <h1>A part didn't arrive.<br /><span>BaySaver fixes the day in seconds.</span></h1>
+        <h1>A part didn't arrive.<br /><span className="brand-word">BaySaver</span> fixes the day in seconds.</h1>
         <p>An AI agent that re-plans the service floor when a car gets stuck waiting for a part.</p>
         <div className="cta center">
           <button className="btn-mint" onClick={onEnter}>Enter live demo →</button>
