@@ -24,9 +24,9 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
         <div className="agent-sub">{run ? (run.done ? `Finished · ${run.mode === "test" ? "guard-rail test" : run.result?.driver || run.mode}` : run.mode === "test" ? "Staged test running…" : "Working…") : "Ready"}</div>
       </div>
       <div className="agent-btns">
-        {!state.stuck.length && !busy
+        {!stuckNow && !busy
           ? <div className="agent-done">✓ Agent complete · no cars stuck</div>
-          : <button disabled={off} onClick={() => onRun("auto")}>Run agent</button>}
+          : <button disabled={off || !state.stuck.length} onClick={() => onRun("auto")}>Run agent</button>}
         <button className="ghost" disabled={off || !state.stuck.length} onClick={() => onRun("fast")} title="Same steps, using fixed rules instead of the AI">Run without AI</button>
         <button className="ghost" disabled={off} onClick={onReset}>Reset day</button>
         <button className="guard-btn" disabled={off || !state.stuck.length} onClick={() => onRun("test")}
@@ -39,7 +39,7 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
         {log.length === 0 && <div className="muted">The agent's steps show up here.</div>}
         {log.map((l, i) => (
           <div key={i} className={`log-line ${l.kind || ""} ${i === cursor ? "cur" : ""} ${i > cursor ? "later" : ""}`} onClick={() => onJump(i)}>
-            <span className="n">{i + 1}</span><span>{l.tag && <span className={`tag ${l.tag.toLowerCase()}`}>{l.tag}</span>}{l.caption}</span>
+            <span className="n">{i + 1}</span><span>{l.tag && <span className={`tag ${l.tag.toLowerCase()}`}>{l.tag}</span>}{lead(l.caption)}</span>
           </div>
         ))}
       </div>
@@ -56,6 +56,12 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
       </div>
     </aside>
   );
+}
+
+// "Sarah: courier it from Store B." -> **Sarah:** courier it from Store B.
+function lead(text = "") {
+  const m = text.match(/^([A-Z][a-z]+(?: [A-Z]\.)?):\s/);
+  return m ? <><b className="who-lead">{m[1]}:</b> {text.slice(m[0].length)}</> : text;
 }
 
 function Kpi({ v, l, tone = "", tip }) {

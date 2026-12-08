@@ -25,12 +25,12 @@ export default function Decisions({ decisions, onReply, onDecide }) {
           return (
             <div key={i} className="decision">
               <div className="row">
-                <b>{d.customer || d.ro} <span className="muted">· {d.ro}</span></b>
+                <div><div className="nm">{d.customer || d.ro}</div><div className="ro">{d.ro}</div></div>
                 <span className={`badge ${tone}`}>{label}</span>
               </div>
               <div className="opt">{o.title}</div>
               <div className="facts">
-                <span>Ready <b>{o.ready}</b></span> · <span>Cost <b>${o.true_cost_usd}</b></span> ·{" "}
+                <span>Ready <b className="when-i">{o.ready}</b></span> · <span>Cost <b className="money">${o.true_cost_usd}</b></span> ·{" "}
                 <span>{o.broken_promises ? "Breaks the promise" : "Keeps the promise"}</span>
                 <span className="muted"> · {CONSENT[d.consent] || d.consent}</span>
               </div>

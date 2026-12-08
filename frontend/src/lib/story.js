@@ -28,7 +28,8 @@ export function describe(step, ctx) {
   }
   if (step.kind === "llm_failed") {
     const why = step.why || "";
-    const reason = /429/.test(why) ? "The AI service is busy (too many requests this minute)"
+    const reason = /per day/.test(why) ? "The AI's free daily quota is used up"
+      : /429/.test(why) ? "The AI service is busy (too many requests this minute)"
       : /no API key/.test(why) ? "No AI key is set up here"
       : /reach/.test(why) ? "Couldn't reach the AI service" : "The AI service didn't answer";
     return { caption: `${reason}. The backup playbook takes over from the same point.`, kind: "warn", tag: "CHECK" };
@@ -48,7 +49,7 @@ export function describe(step, ctx) {
     case "list_stuck_cars":
       return r.stuck?.length
         ? { caption: `${r.stuck.length} car${r.stuck.length > 1 ? "s are" : " is"} stuck waiting for parts.`, focusMany: r.stuck.map((c) => c.ro) }
-        : { caption: "No cars left stuck." };
+        : { caption: "No cars left stuck.", kind: "done" };
     case "check_part": {
       return { caption: `Looking for ${a.part} in every store.`, card: { type: "stock", part: a.part, stock: r.stock, promised: r.our_shelf_promised_to || [], orders: r.open_orders || [] } };
     }
@@ -81,7 +82,7 @@ export function bayView(state, bayId, decisionsByRo, stuckSet) {
   if (!car) return { id: bayId, empty: true, label: "Free", note: "", tone: "free" };
   const d = decisionsByRo[car.ro];
   const v = { id: bayId, car, current: !!current, ro: car.ro, label: first(car.customer) + " " + (car.customer.split(" ")[1] || ""),
-              job: `${car.vehicle} · ${car.job}`, note: current ? `Done ${car.end_label}` : `Next · starts ${car.start_label}`, tone: current ? "work" : "next" };
+              vehicle: car.vehicle, job: car.job, note: current ? `Done ${car.end_label}` : `Next · starts ${car.start_label}`, tone: current ? "work" : "next" };
   if (car.walk_in) Object.assign(v, { tone: "walk", badge: "Walk-in", note: `Fitted in at ${car.start_label}` });
   if (stuckSet.has(car.ro)) Object.assign(v, { tone: "stuck", badge: "Stuck", note: "Part missing" });
   if (d) Object.assign(v, decisionLook(d, car));

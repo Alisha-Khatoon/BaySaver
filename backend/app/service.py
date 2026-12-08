@@ -68,7 +68,7 @@ class Shop:
                            "shift": [clock(t["shift"][0]), clock(t["shift"][1])],
                            "lunch": [clock(t["lunch"][0]), clock(t["lunch"][1])]} for t in TECHS],
                 "board": board, "blocks": s.plan.get("blocks", []),
-                "stuck": stuck, "decisions": [{**d.__dict__, "customer": ros[d.ro].customer} for d in s.decisions],
+                "stuck": stuck, "decisions": [{**d.__dict__, "customer": ros[d.ro].customer, "vehicle": ros[d.ro].vehicle} for d in s.decisions],
                 "kpis": {"cars_on_board": len(board), "late_pickups": sum(b["late"] for b in board),
                          "cars_stuck": len(stuck), "decisions_applied": len(applied),
                          "awaiting_customer": sum(d.status == "awaiting_customer" for d in s.decisions),

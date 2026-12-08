@@ -16,11 +16,11 @@ export default function Floor({ state, decisionsByRo, focus, name, pending, onAp
 
   // Parking lot: stuck cars not on a lift, and decided cars that aren't on a bay right now.
   const lot = [];
-  for (const c of state.stuck) if (!onBays.has(c.ro) && !c.on_lift) lot.push({ ro: c.ro, label: c.customer, job: `${c.vehicle} · needs ${c.part}`, tone: "stuck", badge: "Stuck", note: (c.why || "").replace(/\s*\(.*\)\s*$/, "") });
+  for (const c of state.stuck) if (!onBays.has(c.ro) && !c.on_lift) lot.push({ ro: c.ro, label: c.customer, vehicle: c.vehicle, job: `Needs ${c.part}`, tone: "stuck", badge: "Stuck", note: (c.why || "").replace(/\s*\(.*\)\s*$/, "") });
   for (const d of Object.values(decisionsByRo)) {
     if (onBays.has(d.ro) || lot.some((x) => x.ro === d.ro)) continue;
     const car = state.board.find((b) => b.ro === d.ro);
-    lot.push({ ro: d.ro, label: car?.customer || name(d.ro), job: car ? `${car.vehicle} · ${car.job}` : "", ...decisionLook(d, car) });
+    lot.push({ ro: d.ro, label: car?.customer || name(d.ro), vehicle: car?.vehicle || d.vehicle || "", job: car?.job || "", ...decisionLook(d, car) });
   }
 
   const dim = (ro) => focus.any && !(ro && focus.set.has(ro));
@@ -32,6 +32,7 @@ export default function Floor({ state, decisionsByRo, focus, name, pending, onAp
       ) : (
         <>
           <div className="who">{v.label}</div>
+          {v.vehicle && <div className="veh">{v.vehicle}</div>}
           <div className="job">{v.job}</div>
           <div className="note">{v.note}</div>
           <span className="badge">{v.badge}</span>

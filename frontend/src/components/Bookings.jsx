@@ -34,7 +34,7 @@ export default function Bookings({ data }) {
         return (
           <div key={b.booking} className="bk-alert">
             <div className="bk-top">
-              <div><b>{b.customer} · {b.vehicle}</b><div className="bk-when">{b.when}</div></div>
+              <div><div className="nm">{b.customer}</div><div className="veh">{b.vehicle}</div><div className="when">{b.when}</div></div>
               <span className="bk-badge risk">{Math.round(b.readiness * 100)}% on time · at risk</span>
             </div>
             <div className="bk-chips">
@@ -54,7 +54,7 @@ export default function Bookings({ data }) {
             return (
               <div key={b.booking} className={`bk-card ${k.tone}`}>
                 <div className="bk-top">
-                  <div><b>{b.customer ? `${b.customer} · ${b.vehicle}` : b.booking}</b>{b.when && <div className="bk-when">{b.when}</div>}</div>
+                  <div><div className="nm">{b.customer || b.booking}</div>{b.vehicle && <div className="veh">{b.vehicle}</div>}{b.when && <div className="when">{b.when}</div>}</div>
                   <span className={`bk-badge ${k.tone}`}>{k.badge}</span>
                 </div>
                 <div className="bk-act">{b.actions.map(shortAction).join(" · ")}</div>
