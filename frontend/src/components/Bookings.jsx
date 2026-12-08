@@ -3,8 +3,7 @@ export default function Bookings({ data }) {
   return (
     <>
       <div className="panel-title">Upcoming appointments <span className="muted">· parts checked before the customer arrives</span></div>
-      <p className="muted intro-line">For every booked car, BaySaver predicts which parts the job needs and whether they'll arrive in time,
-        then reserves or orders them today. Red = at risk, with what to do about it. (OEM = the carmaker's parts centre, QS = a faster local supplier.)</p>
+      <p className="muted intro-line">Parts for upcoming jobs, checked today. Red means the part may not arrive in time.</p>
       {!data && <div className="empty">Checking…</div>}
       {data && (
         <div className="stack">
@@ -12,7 +11,7 @@ export default function Bookings({ data }) {
             <div key={b.booking} className="booking risk">
               <div className="row">
                 <b>{b.customer} · {b.vehicle}</b>
-                <span className="badge bad" title="Chance the parts are here in time">{Math.round(b.readiness * 100)}% chance parts are in time</span>
+                <span className="badge bad" title="Chance the parts are here in time">{Math.round(b.readiness * 100)}% likely on time</span>
               </div>
               <div className="muted">{b.when}</div>
               <ul>{b.actions.map((a, i) => <li key={i}>{a}</li>)}</ul>

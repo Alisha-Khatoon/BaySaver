@@ -7,7 +7,7 @@ const ROWS = [
   { key: "told_time_kept_pct", label: "Ready time we told came true", unit: "%", better: "high" },
   { key: "dealer_spend_per_stall", label: "Spend per stuck car", unit: "", money: true, better: "low" },
   { key: "promise_kept_pct", label: "Original promise kept", unit: "%", better: "high",
-    note: "BaySaver can't make a late part arrive sooner, so this only rises when problems are caught the day before. What it changes is that the new time it tells the customer comes true (99%)." },
+    note: "A late part can't arrive sooner. This only improves when the problem is caught a day early." },
 ];
 
 export default function Results({ data, models }) {
@@ -18,12 +18,11 @@ export default function Results({ data, models }) {
     <div className="results">
       <div className="panel">
         <h2>Simulation: {data.days} working days, {data.today.stalls} stuck cars</h2>
-        <p className="muted">We replayed the same 40 days, with the same late, wrong and missing parts, three ways.
-          Only the way decisions are made changes.</p>
+        <p className="muted">The same 40 days and the same parts problems, handled three ways.</p>
         <div className="arms">
-          <span><i className="sw a" /><b>Today:</b> an advisor phones stores and suppliers, then guesses a time</span>
-          <span><i className="sw b" /><b>BaySaver:</b> the agent decides when the part problem is found</span>
-          <span><i className="sw c" /><b>+ 7 AM check:</b> BaySaver also checks tomorrow's parts each morning, before cars arrive</span>
+          <span><i className="sw a" /><b>Today:</b> the advisor phones around</span>
+          <span><i className="sw b" /><b>BaySaver:</b> the agent decides</span>
+          <span><i className="sw c" /><b>+ 7 AM check:</b> also checks tomorrow's parts each morning</span>
         </div>
         {ROWS.map((r) => {
           const max = Math.max(...arms.map(([, a]) => a?.[r.key] || 0)) || 1;

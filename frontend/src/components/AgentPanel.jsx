@@ -20,36 +20,36 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
   return (
     <aside className="agent">
       <div className="agent-head">
-        <div className="agent-name"><span className={`pulse ${busy ? "on" : ""}`} /> BaySaver agent</div>
+        <div className="agent-name"><span className={`pulse ${busy ? "on" : ""}`} /> Agent</div>
         <div className="agent-sub">{run ? (run.done ? `Finished · ${run.mode === "test" ? "guard-rail test" : run.result?.driver || run.mode}` : run.mode === "test" ? "Staged test running…" : "Working…") : "Ready"}</div>
       </div>
       <div className="agent-btns">
-        <button disabled={off || !state.stuck.length} onClick={() => onRun("auto")}>▶ Run agent</button>
-        <button className="ghost" disabled={off || !state.stuck.length} onClick={() => onRun("fast")} title="Same tools, driven by fixed rules instead of the AI (a backup if the AI service is down)">Run without AI</button>
+        <button disabled={off || !state.stuck.length} onClick={() => onRun("auto")}>Run agent</button>
+        <button className="ghost" disabled={off || !state.stuck.length} onClick={() => onRun("fast")} title="Same steps, using fixed rules instead of the AI">Run without AI</button>
         <button className="ghost" disabled={off} onClick={onReset}>Reset day</button>
         <button className="guard-btn" disabled={off || !state.stuck.length} onClick={() => onRun("test")}
-                title="A staged AI makes 6 typical mistakes on purpose; watch the real safety code block each one">🛡 Test the guard rails</button>
+                title="A fake AI makes 6 mistakes on purpose. The real safety code blocks each one.">Test the guard rails</button>
       </div>
       {proposed > 0 && !busy && (
-        <button className="approve-all" disabled={!!pending} onClick={onApproveAll}>{pending ? pending.label : `✓ Approve all ${proposed} proposals`}</button>
+        <button className="approve-all" disabled={!!pending} onClick={onApproveAll}>{pending ? pending.label : `Approve all ${proposed}`}</button>
       )}
       <div className="log" ref={box}>
-        {log.length === 0 && <div className="muted">Press Run agent. Every step appears here as it happens.</div>}
+        {log.length === 0 && <div className="muted">The agent's steps show up here.</div>}
         {log.map((l, i) => (
           <div key={i} className={`log-line ${l.kind || ""} ${i === cursor ? "cur" : ""} ${i > cursor ? "later" : ""}`} onClick={() => onJump(i)}>
-            <span className="n">{i + 1}</span>{l.caption}
+            <span className="n">{i + 1}</span><span>{l.tag && <span className={`tag ${l.tag.toLowerCase()}`}>{l.tag}</span>}{l.caption}</span>
           </div>
         ))}
       </div>
       <div className="today">
-        <div className="today-title">Today so far</div>
+        <div className="today-title">Today</div>
         <div className="kpis">
           <Kpi v={stuckNow} l="cars stuck" tone={stuckNow ? "bad" : "good"} />
-          <Kpi v={k.late_pickups} l="other customers delayed" tone={k.late_pickups ? "bad" : "good"} />
+          <Kpi v={k.late_pickups} l="others delayed" tone={k.late_pickups ? "bad" : "good"} />
           <Kpi v={k.decisions_applied} l="fixes applied" />
           <Kpi v={k.customers_texted ?? k.awaiting_customer} l="customers texted" tip="Customers who got a message today: told their new ready time, or asked to agree to a change" />
           <Kpi v={money(k.walk_in_revenue)} l={`${k.walk_ins_fitted} walk-ins fitted`} tone={k.walk_in_revenue ? "good" : ""} />
-          <Kpi v={money(k.true_cost_usd)} l="cost of fixes (incl. delays)" tip="Parts + courier + loaner car + idle bay + a penalty for every broken promise and hour of delay" />
+          <Kpi v={money(k.true_cost_usd)} l="cost of fixes" tip="Parts + courier + loaner car + idle bay + a penalty for every broken promise and hour of delay" />
         </div>
       </div>
     </aside>
