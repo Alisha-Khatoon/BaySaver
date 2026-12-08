@@ -57,9 +57,11 @@ def facts_ok(text: str, facts: dict) -> bool:
 def compose(kind: str, facts: dict) -> dict:
     """Return {"text", "by": "llm" | "template", "kind"}."""
     plain = template(kind, facts)
-    prompt = ("Rewrite this car-service SMS to sound warm and clear. Keep it under 320 characters. "
+    prompt = ("Rewrite this text message the way a busy car-service advisor would type it: short, plain, "
+              "friendly but not gushing. No exclamation marks, no emojis, no corporate phrases like "
+              "'we apologize for any inconvenience'. Under 240 characters. "
               "Use ONLY these facts; do not add times, prices or promises. Keep any 'Reply 1/2' "
-              f"instructions exactly.\nFacts: {facts}\nDraft: {plain}\nReply with the SMS text only.")
+              f"instructions exactly.\nFacts: {facts}\nDraft: {plain}\nReply with the message text only.")
     text = llm.complete(prompt)
     if text and len(text) <= 400 and facts_ok(text, facts):
         return {"text": text.strip().strip('"'), "by": "llm", "kind": kind}
