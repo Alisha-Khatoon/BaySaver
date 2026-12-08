@@ -85,7 +85,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 
 class RunIn(BaseModel):
-    mode: str = Field("auto", pattern="^(auto|fast)$", description="auto = AI agent; fast = playbook")
+    mode: str = Field("auto", pattern="^(auto|fast|test)$",
+                      description="auto = AI agent; fast = playbook; test = staged AI mistakes vs real guard rails")
 
 
 class ReplyIn(BaseModel):
