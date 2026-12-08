@@ -8,6 +8,7 @@ const hourLabel = (m) => {
 };
 
 import { useState } from "react";
+import { highlight } from "../lib/hl.jsx";
 
 const short = (c) => c.ro.replace(/^\D+-/, "#");          // "RO-1041" -> "#1041" for tiny blocks
 
@@ -68,7 +69,7 @@ export default function Board({ state, prevBoard }) {
                        onMouseMove={(e) => setTip((t) => t && { ...t, x: e.clientX, y: e.clientY })}
                        onMouseLeave={() => setTip(null)}>
                     {changed && c.end - c.start >= 75 && <span className="ai-badge">✦ AI</span>}
-                    {c.end - c.start < 50 ? <b>{short(c)}</b> : <><b>{c.customer.split(" ")[0]}</b> {c.job}</>}
+                    {c.end - c.start < 50 ? <b>{short(c)}</b> : <><b>{c.customer.split(" ")[0]}</b> <span className="job-t">{c.job}</span></>}
                   </div>
                 );
               })}
@@ -79,10 +80,11 @@ export default function Board({ state, prevBoard }) {
       </div>
       {tip && (
         <div className="board-tip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 280), top: tip.y + 16 }}>
-          <b>{tip.c.customer}</b> · {tip.c.ro}
-          <div>{tip.c.vehicle}</div>
-          <div>{tip.c.job}</div>
-          <div className="t-time">{tip.c.start_label} – {tip.c.end_label} · {tip.c.tech}</div>
+          <div className="t-name">{tip.c.customer} <span className="t-ro">{tip.c.ro}</span></div>
+          <div className="t-veh">{tip.c.vehicle}</div>
+          <div className="t-job">{tip.c.job}</div>
+          {tip.c.waiting_part && <div className="t-part">Waiting for {tip.c.waiting_part}</div>}
+          <div className="t-time">{tip.c.start_label} – {tip.c.end_label} <span className="t-muted">· {tip.c.tech}</span></div>
           <div className="t-muted">Promised {tip.c.promised_label}{tip.c.lunch_pause ? " · pauses for lunch" : ""}</div>
         </div>
       )}

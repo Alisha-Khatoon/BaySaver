@@ -1,3 +1,4 @@
+import { highlight } from "../lib/hl.jsx";
 // Upcoming appointments: will the parts be here in time? Red = at risk, amber = wait and
 // see (diagnosis jobs, don't buy yet), mint = part already secured.
 const plain = (a) => a.replace(/\bQS\b/g, "QuickSupply").replace(/\bOEM\b/g, "the carmaker");
@@ -57,7 +58,7 @@ export default function Bookings({ data }) {
                   <div><div className="nm">{b.customer || b.booking}</div>{b.vehicle && <div className="veh">{b.vehicle}</div>}{b.when && <div className="when">{b.when}</div>}</div>
                   <span className={`bk-badge ${k.tone}`}>{k.badge}</span>
                 </div>
-                <div className="bk-act">{b.actions.map(shortAction).join(" · ")}</div>
+                <div className="bk-act">{highlight(b.actions.map(shortAction).join(" · "))}</div>
               </div>
             );
           })}

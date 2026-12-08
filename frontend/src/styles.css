@@ -727,3 +727,23 @@ h1, h2, h3, .brand b { font-family: "Space Grotesk", Inter, sans-serif; }
   .numbers { gap: 24px 36px; } .numbers b { font-size: 34px; }
   .steps4 { gap: 12px 18px; }
 }
+
+/* ---------- colour roles: time blue · money bold · part amber chip · work purple · RO grey ---------- */
+.hl-time { color: #2563eb; font-weight: 600; white-space: nowrap; }
+.hl-money { color: #0f172a; font-weight: 700; }
+.hl-part { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .92em; font-weight: 600; color: #92400e; background: #fef3c7;
+  border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.hl-ro { color: #94a3b8; font-size: .92em; }
+.job-t { color: #7c3aed; }
+.tile .job { color: #7c3aed; }
+.decision .opt { color: #0f172a; }
+.promise-ok { color: #12865b; font-weight: 600; } .promise-bad { color: #d93b3b; font-weight: 600; }
+.cpill { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+.cpill.c-grey { background: #eef1f5; color: #475569; } .cpill.c-amber { background: #fef3c7; color: #92400e; } .cpill.c-mint { background: var(--accent-soft); color: var(--accent-ink); }
+.sms-body { color: #1e293b; line-height: 1.5; }
+.board-tip .t-name { color: #fff; font-weight: 700; } .board-tip .t-ro { color: #64748b; font-weight: 400; font-size: 11.5px; }
+.board-tip .t-veh { color: #94a3b8; } .board-tip .t-job { color: #c4b5fd; font-weight: 600; } .board-tip .t-part { color: #fcd34d; font-weight: 600; }
+.board-tip .t-time { color: #93c5fd; }
+.bubble .hl-time, .bubble .hl-money { color: inherit; text-decoration: underline; text-decoration-color: rgba(37,99,235,.35); }
+.bubble.me .hl-time { color: inherit; }
+.log-line.cur .hl-time { color: #1d4ed8; }

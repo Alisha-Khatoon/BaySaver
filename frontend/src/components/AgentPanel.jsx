@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { money } from "../lib/story.js";
+import { highlight } from "../lib/hl.jsx";
 
 // Right-hand column: run buttons, the live log (current step lit) and today's numbers.
 export default function AgentPanel({ state, log, cursor, run, busy, pending, onRun, onReset, onJump, onApproveAll }) {
@@ -61,7 +62,7 @@ export default function AgentPanel({ state, log, cursor, run, busy, pending, onR
 // "Sarah: courier it from Store B." -> **Sarah:** courier it from Store B.
 function lead(text = "") {
   const m = text.match(/^([A-Z][a-z]+(?: [A-Z]\.)?):\s/);
-  return m ? <><b className="who-lead">{m[1]}:</b> {text.slice(m[0].length)}</> : text;
+  return m ? <><b className="who-lead">{m[1]}:</b> {highlight(text.slice(m[0].length))}</> : highlight(text);
 }
 
 function Kpi({ v, l, tone = "", tip }) {

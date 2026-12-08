@@ -1,4 +1,5 @@
 import { LIFTS, EXPRESS, bayView, decisionLook } from "../lib/story.js";
+import { highlight } from "../lib/hl.jsx";
 
 // The shop seen from above: 8 lifts, the express lane, the parking lot and the parts van.
 // `focus` is what the agent is working on right now: everything else dims.
@@ -33,8 +34,8 @@ export default function Floor({ state, decisionsByRo, focus, name, pending, onAp
         <>
           <div className="who">{v.label}</div>
           {v.vehicle && <div className="veh">{v.vehicle}</div>}
-          <div className="job">{v.job}</div>
-          <div className="note">{v.note}</div>
+          <div className="job">{highlight(v.job)}</div>
+          <div className="note">{highlight(v.note)}</div>
           <span className="badge">{v.badge}</span>
           {v.approvable && (pending?.ro === v.ro
             ? <span className="mini working"><i className="spin" /> Approving…</span>

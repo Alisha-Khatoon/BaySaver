@@ -45,3 +45,24 @@ def test_gives_up_at_once_on_the_daily_limit(monkeypatch):
     monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
     assert llm.chat([{"role": "user", "content": "x"}]) is None
     assert calls == ["call"] and "per day" in llm.last_error
+
+
+def test_moves_to_the_next_key_when_one_runs_out_for_the_day(monkeypatch):
+    used = []
+    monkeypatch.setattr(llm, "LLM_API_KEY", "key-a, key-b")
+    monkeypatch.setattr(llm, "_spent", {})
+    monkeypatch.setattr(llm, "_active", 0)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+
+    def fake(req, timeout):
+        key = req.headers["Authorization"].split()[-1]
+        used.append(key)
+        if key == "key-a":
+            raise _429("Rate limit reached ... on tokens per day (TPD)")
+        return _ok()
+    monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
+    assert llm.chat([{"role": "user", "content": "x"}])["content"] == "hi"
+    assert used == ["key-a", "key-b"]
+    used.clear()
+    llm.chat([{"role": "user", "content": "y"}])               # key-a is spent today: straight to key-b
+    assert used == ["key-b"]

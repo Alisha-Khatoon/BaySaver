@@ -1,4 +1,5 @@
 import { money, plainFix, etaNote } from "../lib/story.js";
+import { highlight } from "../lib/hl.jsx";
 
 // Pop-up cards that show the agent's evidence while it works.
 export function StockCard({ card, name }) {
@@ -48,7 +49,7 @@ export function Phone({ item, busy, onReply, onClose }) {
     <div className="phone-wrap">
       <div className="phone">
         <div className="phone-top">{item.customer} · {m.delivery?.channel === "simulated" ? "on-screen demo" : `sent by ${m.delivery.channel} to ${m.delivery.to}`}</div>
-        <div className="bubble">{m.text}</div>
+        <div className="bubble">{highlight(m.text)}</div>
         {item.status === "awaiting_customer" ? (
           <div className="phone-actions">
             <span className="muted">Act as the customer:</span>
